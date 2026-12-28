@@ -151,6 +151,7 @@ export function CombinedStrategyChartView({ modeKind }: { modeKind: "straddle" |
         background: { type: ColorType.Solid, color: isLight ? "#ffffff" : "#0b1222" },
         textColor: isLight ? "#475569" : "#8b9bb8",
         fontSize: 11,
+        attributionLogo: false,
       },
       grid: {
         vertLines: { visible: false },

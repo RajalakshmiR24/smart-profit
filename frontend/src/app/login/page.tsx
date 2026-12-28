@@ -154,10 +154,8 @@ export default function LoginPage() {
           <span className="text-slate-200 font-mono">SmartProfit@123</span>
         </div>
 
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <Link href="/" className="hover:text-sky-400">
-            ← Back to Dashboard
-          </Link>
+        <div className="flex items-center justify-center text-xs text-slate-400">
+          <span>New to Smart Profit?&nbsp;</span>
           <Link href="/register" className="text-sky-400 hover:underline font-medium">
             Create account
           </Link>

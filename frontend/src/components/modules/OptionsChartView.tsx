@@ -43,7 +43,7 @@ function SingleOptionChartCard({
     const mainChart = createChart(mainRef.current, {
       width: mainRef.current.clientWidth || 520,
       height: 290,
-      layout: { background: { type: ColorType.Solid, color: bg }, textColor: txt, fontSize: 10 },
+      layout: { background: { type: ColorType.Solid, color: bg }, textColor: txt, fontSize: 10, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { color: grid } },
       leftPriceScale: { visible: true, borderColor: brd },
       rightPriceScale: { visible: true, borderColor: brd },
@@ -88,7 +88,7 @@ function SingleOptionChartCard({
       const ivChart = createChart(ivRef.current, {
         width: ivRef.current.clientWidth || 520,
         height: 82,
-        layout: { background: { type: ColorType.Solid, color: bg }, textColor: txt, fontSize: 10 },
+        layout: { background: { type: ColorType.Solid, color: bg }, textColor: txt, fontSize: 10, attributionLogo: false },
         grid: { vertLines: { visible: false }, horzLines: { color: grid } },
         leftPriceScale: { visible: true, borderColor: brd },
         rightPriceScale: { visible: false },
@@ -103,7 +103,7 @@ function SingleOptionChartCard({
       const volChart = createChart(volRef.current, {
         width: volRef.current.clientWidth || 520,
         height: 98,
-        layout: { background: { type: ColorType.Solid, color: bg }, textColor: txt, fontSize: 10 },
+        layout: { background: { type: ColorType.Solid, color: bg }, textColor: txt, fontSize: 10, attributionLogo: false },
         grid: { vertLines: { visible: false }, horzLines: { color: grid } },
         leftPriceScale: { visible: true, borderColor: brd },
         rightPriceScale: { visible: false },

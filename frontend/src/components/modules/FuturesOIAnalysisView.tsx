@@ -96,14 +96,14 @@ function LevelBreakBadge({ value }: { value: string }) {
 
 export function FuturesOIAnalysisView() {
   const { setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">("historical");
   const [symbol, setSymbol] = useState("BANKNIFTY");
   const [expiryType, setExpiryType] = useState<"current" | "next">("current");
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [interval, setInterval] = useState("5m");
 
   const [query, setQuery] = useState({
-    mode: "live" as "live" | "historical",
+    mode: "historical" as "live" | "historical",
     symbol: "BANKNIFTY",
     expiryType: "current" as "current" | "next",
     date: new Date().toISOString().slice(0, 10),

@@ -20,16 +20,30 @@ export interface SuperTrendPoint {
 }
 
 /**
- * Cumulative Volume Weighted Average Price (VWAP) over provided bars.
+ * Session-anchored Volume Weighted Average Price (VWAP).
+ * Resets cumulative price*volume and volume at the start of every IST trading day
+ * so intraday VWAP tracks each session accurately (matching TradingView).
  */
-export function calcVWAP(bars: OHLCVBar[]): SeriesPoint[] {
+export function calcVWAP(bars: OHLCVBar[], resetDaily = true): SeriesPoint[] {
   let cumPV = 0;
   let cumVol = 0;
+  let prevDay = "";
+  const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" });
+
   return bars.map((b) => {
+    if (resetDaily) {
+      const dayKey = dayFmt.format(new Date(b.time * 1000));
+      if (dayKey !== prevDay) {
+        cumPV = 0;
+        cumVol = 0;
+        prevDay = dayKey;
+      }
+    }
     const typical = (b.high + b.low + b.close) / 3;
-    cumPV += typical * b.volume;
-    cumVol += b.volume;
-    return { time: b.time, value: Number((cumVol > 0 ? cumPV / cumVol : b.close).toFixed(2)) };
+    const vol = b.volume > 0 ? b.volume : 0;
+    cumPV += typical * vol;
+    cumVol += vol;
+    return { time: b.time, value: Number((cumVol > 0 ? cumPV / cumVol : typical).toFixed(2)) };
   });
 }
 

@@ -9,7 +9,7 @@ export default function MultiframeChartPage() {
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">TradingView Chart</h1>
         <span className="text-slate-600">|</span>
-        <span className="text-xs text-slate-400">Multiframe Advance Chart</span>
+        <span className="text-xs text-slate-400">Advance Chart</span>
       </div>
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">

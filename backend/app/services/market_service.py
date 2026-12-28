@@ -19,6 +19,18 @@ class MarketAnalyticsService:
     def __init__(self, provider: MarketDataProvider) -> None:
         self.provider = provider
 
+    def _sample_meta(self) -> dict[str, Any]:
+        """Return honest meta for simulated/reference datasets (never claim VERIFIED LIVE)."""
+        base = self.provider.build_meta()
+        return {
+            **base,
+            "is_mock": True,
+            "data_source": "SAMPLE_DATASET",
+            "data_label": "Sample Dataset (Simulated Analytics — Not Live Market Data)",
+            "provider_status": "HEALTHY",
+            "is_stale": False,
+        }
+
     def list_instruments(self) -> dict[str, Any]:
         return {
             "instruments": self.provider.list_instruments(),
@@ -499,6 +511,222 @@ class MarketAnalyticsService:
         date_str = selected_date or datetime.now(timezone.utc).date().isoformat()
         interval_minutes = {"1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "1h": 60}.get(interval, 3)
 
+        # Compute real Connecting Dots matrix from live DhanHQ candles, VIX, and Option Chain
+        get_candles_fn = getattr(self.provider, "get_candles", None)
+        if not self.provider.is_mock and callable(get_candles_fn):
+            try:
+                use_date = date_str if mode == "historical" else None
+                live_bars = get_candles_fn(symbol=sym, interval=interval, range_key="1d", selected_date=use_date)
+                if live_bars:
+                    vix_bars: list[dict[str, Any]] = []
+                    try:
+                        vix_bars = get_candles_fn(symbol="INDIAVIX", interval=interval, range_key="1d", selected_date=use_date)
+                    except Exception:
+                        vix_bars = []
+                    vix_by_ts = {int(b["time"]): float(b["close"]) for b in vix_bars}
+
+                    # Live Option Chain snapshot for OI / IV bias
+                    oc_oi_sig = "NEUTRAL"
+                    oc_iv_sig = "NEUTRAL"
+                    oc_pcr_note = "N/A"
+                    try:
+                        oc = self.provider.get_option_chain(sym)
+                        total_ce_oi = sum(int(r.get("ce_oi") or 0) for r in oc.get("strikes") or [])
+                        total_pe_oi = sum(int(r.get("pe_oi") or 0) for r in oc.get("strikes") or [])
+                        pcr = total_pe_oi / max(1, total_ce_oi)
+                        oc_pcr_note = f"PCR = {pcr:.2f}"
+                        if pcr >= 1.05:
+                            oc_oi_sig = "UP"
+                        elif pcr <= 0.95:
+                            oc_oi_sig = "DOWN"
+                        atm_row = next((r for r in oc.get("strikes") or [] if r.get("is_atm")), None)
+                        if atm_row:
+                            ce_iv = float(atm_row.get("ce_iv") or 0.0)
+                            pe_iv = float(atm_row.get("pe_iv") or 0.0)
+                            if pe_iv > ce_iv + 0.5:
+                                oc_iv_sig = "DOWN"
+                            elif ce_iv > pe_iv + 0.5:
+                                oc_iv_sig = "UP"
+                    except Exception:
+                        pass
+
+                    # Technical indicator series across real bars
+                    cum_pv = 0.0
+                    cum_w = 0.0
+                    avg_gain = 0.0
+                    avg_loss = 0.0
+                    atr = 0.0
+                    upper_band = 0.0
+                    lower_band = 0.0
+                    st_dir = 1
+                    session_open = float(live_bars[0]["open"])
+                    prev_vix: float | None = None
+                    vol_window: list[int] = []
+                    live_rows: list[dict[str, Any]] = []
+
+                    for i, bar in enumerate(live_bars):
+                        ts = int(bar["time"])
+                        dt_end = datetime.fromtimestamp(ts, tz=timezone.utc)
+                        dt_start = dt_end - timedelta(minutes=interval_minutes)
+                        ist_s = dt_start + timedelta(hours=5, minutes=30)
+                        ist_e = dt_end + timedelta(hours=5, minutes=30)
+                        open_p = float(bar["open"])
+                        high_p = float(bar["high"])
+                        low_p = float(bar["low"])
+                        close_p = float(bar["close"])
+                        vol = int(bar.get("volume") or 0)
+
+                        # VWAP (equal weight fallback for spot indices where volume is 0)
+                        typical = (high_p + low_p + close_p) / 3.0
+                        w = float(vol) if vol > 0 else 1.0
+                        cum_pv += typical * w
+                        cum_w += w
+                        vwap_val = cum_pv / max(1.0, cum_w)
+                        vwap_sig = "UP" if close_p > vwap_val else ("DOWN" if close_p < vwap_val else "NEUTRAL")
+
+                        # SuperTrend (ATR 10, multiplier 2)
+                        if i == 0:
+                            tr = high_p - low_p
+                            atr = tr
+                            upper_band = (high_p + low_p) / 2.0 + 2.0 * atr
+                            lower_band = (high_p + low_p) / 2.0 - 2.0 * atr
+                        else:
+                            prev_c = float(live_bars[i - 1]["close"])
+                            tr = max(high_p - low_p, abs(high_p - prev_c), abs(low_p - prev_c))
+                            atr = (atr * i + tr) / (i + 1) if i < 10 else (atr * 9.0 + tr) / 10.0
+                            hl2 = (high_p + low_p) / 2.0
+                            b_up = hl2 + 2.0 * atr
+                            b_lo = hl2 - 2.0 * atr
+                            upper_band = b_up if (b_up < upper_band or prev_c > upper_band) else upper_band
+                            lower_band = b_lo if (b_lo > lower_band or prev_c < lower_band) else lower_band
+                            if close_p > upper_band:
+                                st_dir = 1
+                            elif close_p < lower_band:
+                                st_dir = -1
+                        st_sig = "UP" if st_dir == 1 else "DOWN"
+
+                        # Wilder's RSI(14)
+                        if i == 0:
+                            rsi_val = 50.0
+                        else:
+                            delta = close_p - float(live_bars[i - 1]["close"])
+                            g = max(0.0, delta)
+                            l = max(0.0, -delta)
+                            if i <= 14:
+                                avg_gain += g / 14.0
+                                avg_loss += l / 14.0
+                            else:
+                                avg_gain = (avg_gain * 13.0 + g) / 14.0
+                                avg_loss = (avg_loss * 13.0 + l) / 14.0
+                            rsi_val = 100.0 if avg_loss == 0 else (100.0 - 100.0 / (1.0 + avg_gain / avg_loss))
+                        rsi_val = round(rsi_val, 1)
+                        rsi_sig = "UP" if rsi_val >= 55 else ("DOWN" if rsi_val <= 45 else "NEUTRAL")
+
+                        # Price & Daily Trend
+                        price_sig = "UP" if close_p > open_p else ("DOWN" if close_p < open_p else "NEUTRAL")
+                        daily_sig = "UP" if close_p > session_open else ("DOWN" if close_p < session_open else "NEUTRAL")
+
+                        # Volume vs rolling average
+                        vol_sig = "NEUTRAL"
+                        if vol > 0:
+                            avg_v = sum(vol_window[-10:]) / max(1, len(vol_window[-10:])) if vol_window else vol
+                            if vol > avg_v * 1.15:
+                                vol_sig = "UP" if close_p >= open_p else "DOWN"
+                            vol_window.append(vol)
+
+                        # India VIX (inverse correlation to equity trend)
+                        vix_sig = "NEUTRAL"
+                        cur_vix = vix_by_ts.get(ts)
+                        if cur_vix is not None:
+                            if prev_vix is not None:
+                                if cur_vix < prev_vix:
+                                    vix_sig = "UP"
+                                elif cur_vix > prev_vix:
+                                    vix_sig = "DOWN"
+                            prev_vix = cur_vix
+
+                        # OI interpretation (per-bar OI if present, else live OC PCR bias)
+                        oi_inter_sig = oc_oi_sig
+                        if i > 0:
+                            cur_oi_b = int(bar.get("oi") or 0)
+                            prev_oi_b = int(live_bars[i - 1].get("oi") or 0)
+                            if cur_oi_b > 0 and prev_oi_b > 0:
+                                bu, _ = classify_buildup(close_p - open_p, cur_oi_b - prev_oi_b)
+                                oi_inter_sig = "UP" if bu in {"Long Build-up", "Short Covering"} else ("DOWN" if bu in {"Short Build-up", "Long Unwinding"} else "NEUTRAL")
+
+                        dow_sig = "NEUTRAL"  # Global US index outside DhanHQ India scope
+                        signals = [
+                            dow_sig, vix_sig, vol_sig, oc_iv_sig, oc_oi_sig,
+                            oi_inter_sig, vwap_sig, st_sig, rsi_sig, price_sig, daily_sig,
+                        ]
+                        bull_c = sum(1 for s in signals if s == "UP")
+                        bear_c = sum(1 for s in signals if s == "DOWN")
+                        net = bull_c - bear_c
+                        if net >= 5:
+                            trend = "Ext. Bullish"
+                        elif net >= 2:
+                            trend = "Bullish"
+                        elif net <= -5:
+                            trend = "Ext. Bearish"
+                        elif net <= -2:
+                            trend = "Bearish"
+                        else:
+                            trend = "Neutral"
+
+                        live_rows.append({
+                            "date_time": f"{ist_s.strftime('%H:%M')}-{ist_e.strftime('%H:%M')}",
+                            "timestamp": dt_end.isoformat(),
+                            "trend": trend,
+                            "bull_count": bull_c,
+                            "bear_count": bear_c,
+                            "dow_jones": dow_sig,
+                            "vix": vix_sig,
+                            "volume": vol_sig,
+                            "active_strike_iv": oc_iv_sig,
+                            "active_strike_oi": oc_oi_sig,
+                            "oi_inter": oi_inter_sig,
+                            "vwap": vwap_sig,
+                            "supertrend": st_sig,
+                            "rsi": rsi_sig,
+                            "price": price_sig,
+                            "daily_trend": daily_sig,
+                            "spot_price": round(close_p, 2),
+                            "rsi_value": rsi_val,
+                            "notes": {
+                                "rsi": f"RSI(14) = {rsi_val}",
+                                "price": f"Spot = {close_p:,.2f}",
+                                "vwap": f"VWAP = {vwap_val:,.2f}",
+                                "oi": oc_pcr_note,
+                                "summary": f"{bull_c} bullish / {bear_c} bearish signals (live Dhan)",
+                            },
+                        })
+
+                    live_rows.reverse()
+                    if mode == "live":
+                        live_rows = live_rows[:40]
+                    for idx, r in enumerate(live_rows, start=1):
+                        r["index"] = idx
+                    summary = {
+                        "ext_bullish": sum(1 for r in live_rows if r["trend"] == "Ext. Bullish"),
+                        "bullish": sum(1 for r in live_rows if r["trend"] == "Bullish"),
+                        "neutral": sum(1 for r in live_rows if r["trend"] == "Neutral"),
+                        "bearish": sum(1 for r in live_rows if r["trend"] == "Bearish"),
+                        "ext_bearish": sum(1 for r in live_rows if r["trend"] == "Ext. Bearish"),
+                        "latest_trend": live_rows[0]["trend"] if live_rows else "Neutral",
+                    }
+                    return {
+                        "mode": mode if mode in {"live", "historical"} else "live",
+                        "symbol": sym,
+                        "selected_date": date_str,
+                        "interval": interval,
+                        "total_rows": len(live_rows),
+                        "rows": live_rows,
+                        "summary": summary,
+                        "meta": self.provider.build_meta(),
+                    }
+            except Exception:
+                pass
+
         # Anchor to 09:15 IST (03:45 UTC) and build deterministic session bars
         base_d = date_cls.fromisoformat(date_str)
         start_utc = datetime(base_d.year, base_d.month, base_d.day, 3, 45, tzinfo=timezone.utc)
@@ -632,7 +860,7 @@ class MarketAnalyticsService:
             "total_rows": len(rows),
             "rows": rows,
             "summary": summary,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_advance_chart(
@@ -648,6 +876,45 @@ class MarketAnalyticsService:
         from datetime import date as date_cls
 
         sym = symbol.upper().replace("-I", "")
+
+        # When a live provider supports real OHLCV candles (e.g., DhanHQ v2), prefer real data.
+        get_candles_fn = getattr(self.provider, "get_candles", None)
+        if not self.provider.is_mock and callable(get_candles_fn):
+            try:
+                live_bars = get_candles_fn(symbol=sym, interval=interval, range_key=range_key)
+                if live_bars:
+                    oi_profile: list[dict[str, Any]] = []
+                    try:
+                        oc = self.provider.get_option_chain(sym)
+                        atm = float(oc.get("atm_strike") or 0)
+                        strikes = oc.get("strikes") or []
+                        atm_idx = next((idx for idx, r in enumerate(strikes) if float(r.get("strike_price", 0)) == atm), len(strikes) // 2)
+                        window = strikes[max(0, atm_idx - 5): atm_idx + 6]
+                        oi_profile = [
+                            {
+                                "strike": r["strike_price"],
+                                "call_oi": int(r.get("ce_oi") or 0),
+                                "put_oi": int(r.get("pe_oi") or 0),
+                            }
+                            for r in window
+                        ]
+                    except Exception:
+                        oi_profile = []
+                    effective_interval = "1d" if (interval == "1d" or range_key in {"1m", "3m", "6m", "1y", "5y"}) else interval
+                    return {
+                        "symbol": sym,
+                        "contract": f"{sym} SPOT",
+                        "exchange": "NSE",
+                        "interval": effective_interval,
+                        "range_key": range_key,
+                        "candles": live_bars,
+                        "oi_profile": oi_profile,
+                        "meta": self.provider.build_meta(),
+                    }
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).warning("Advance chart live Dhan fetch failed (%s %s %s): %s", sym, interval, range_key, exc)
+
         base_map = {
             "NIFTY": 25392.70,
             "BANKNIFTY": 52410.75,
@@ -736,7 +1003,7 @@ class MarketAnalyticsService:
             "range_key": range_key,
             "candles": candles,
             "oi_profile": oi_profile,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_futures_analysis(
@@ -755,6 +1022,91 @@ class MarketAnalyticsService:
         sym = symbol.upper()
         date_str = selected_date or datetime.now(timezone.utc).date().isoformat()
         interval_minutes = {"1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "1h": 60}.get(interval, 5)
+
+        # When a live provider supports real OHLCV candles (e.g., DhanHQ v2), compute rows from real candles.
+        get_candles_fn = getattr(self.provider, "get_candles", None)
+        if not self.provider.is_mock and callable(get_candles_fn):
+            try:
+                live_bars = get_candles_fn(
+                    symbol=sym,
+                    interval=interval,
+                    range_key="1d",
+                    selected_date=date_str if mode == "historical" else None,
+                )
+                if live_bars:
+                    live_rows = []
+                    dh = float(live_bars[0]["high"])
+                    dl = float(live_bars[0]["low"])
+                    prev_oi = int(live_bars[0].get("oi") or 0)
+                    init_oi = prev_oi
+                    for bar in live_bars:
+                        ts = int(bar["time"])
+                        dt_end = datetime.fromtimestamp(ts, tz=timezone.utc)
+                        dt_start = dt_end - timedelta(minutes=interval_minutes)
+                        ist_s = dt_start + timedelta(hours=5, minutes=30)
+                        ist_e = dt_end + timedelta(hours=5, minutes=30)
+                        open_p = float(bar["open"])
+                        high_p = float(bar["high"])
+                        low_p = float(bar["low"])
+                        close_p = float(bar["close"])
+                        ltp_change = round(close_p - open_p, 2)
+                        level_break = "-"
+                        if high_p > dh:
+                            level_break = f"D.H.B. ({dh:.2f})"
+                            dh = high_p
+                        elif low_p < dl:
+                            level_break = f"D.L.B. ({dl:.2f})"
+                            dl = low_p
+                        cur_oi = int(bar.get("oi") or 0)
+                        oi_chg = cur_oi - prev_oi
+                        prev_oi = cur_oi
+                        buildup, _ = classify_buildup(ltp_change, oi_chg)
+                        interp_map = {
+                            "Long Build-up": "Long Build Up",
+                            "Short Build-up": "Short Build Up",
+                            "Short Covering": "Short Covering",
+                            "Long Unwinding": "Long Unwinding",
+                            "Neutral": "Long Unwinding" if ltp_change < 0 else "Short Covering",
+                        }
+                        live_rows.append({
+                            "date_time": f"{ist_s.strftime('%H:%M')}-{ist_e.strftime('%H:%M')}",
+                            "time": ist_e.strftime("%H:%M"),
+                            "timestamp": dt_end.isoformat(),
+                            "unix_time": ts,
+                            "total_oi": cur_oi,
+                            "total_chg_oi": cur_oi - init_oi,
+                            "day_high": round(dh, 2),
+                            "day_low": round(dl, 2),
+                            "level_break": level_break,
+                            "volume": int(bar.get("volume") or 0),
+                            "open": open_p,
+                            "high": high_p,
+                            "low": low_p,
+                            "close": close_p,
+                            "ltp": close_p,
+                            "ltp_change": ltp_change,
+                            "oi_change": oi_chg,
+                            "interpretation": interp_map.get(buildup, buildup),
+                        })
+                    table_rows = list(reversed(live_rows))
+                    for idx, r in enumerate(table_rows, start=1):
+                        r["index"] = idx
+                    return {
+                        "mode": mode if mode in {"live", "historical"} else "historical",
+                        "symbol": sym,
+                        "expiry_type": expiry_type,
+                        "selected_date": date_str,
+                        "interval": interval,
+                        "day_high": round(dh, 2),
+                        "day_low": round(dl, 2),
+                        "total_rows": len(table_rows),
+                        "rows": table_rows,
+                        "chart_series": live_rows,
+                        "meta": self.provider.build_meta(),
+                    }
+            except Exception:
+                pass
+
         bar_count = 24 if interval == "5m" else min(48, max(12, 180 // interval_minutes))
 
         base_map = {
@@ -852,7 +1204,7 @@ class MarketAnalyticsService:
             "total_rows": len(table_rows),
             "rows": table_rows,
             "chart_series": raw_bars,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_futures_buzz(
@@ -867,6 +1219,45 @@ class MarketAnalyticsService:
         import random
 
         date_str = selected_date or datetime.now(timezone.utc).date().isoformat()
+        q_filter = (search or "").strip().upper()
+
+        # Use real Dhan quotes when live provider is active
+        if not self.provider.is_mock:
+            try:
+                live_rows = self.provider.get_futures_oi(segment="equity", expiry_type="current")
+                if live_rows:
+                    bank_syms = {"HDFCBANK", "ICICIBANK", "SBIN", "KOTAKBANK", "AXISBANK", "INDUSINDBK"}
+                    filtered = [
+                        r for r in live_rows
+                        if (index_name.upper() != "BANKNIFTY" or r["symbol"] in bank_syms)
+                        and (not q_filter or q_filter in r["symbol"])
+                    ]
+                    items = [
+                        {
+                            "symbol": r["symbol"],
+                            "change_pct": float(r["price_change_pct"]),
+                            "abs_size": round(max(0.08, abs(float(r["price_change_pct"]))), 2),
+                            "oi_change_pct": float(r["oi_change_pct"]),
+                            "ltp": float(r["ltp"]),
+                            "volume": int(r["volume"]),
+                            "buildup_type": r["buildup_type"],
+                        }
+                        for r in filtered
+                    ]
+                    adv = sum(1 for i in items if i["change_pct"] >= 0)
+                    dec = sum(1 for i in items if i["change_pct"] < 0)
+                    return {
+                        "mode": mode if mode in {"live", "historical"} else "live",
+                        "index": index_name.upper(),
+                        "selected_date": date_str,
+                        "advances": adv,
+                        "declines": dec,
+                        "items": sorted(items, key=lambda x: x["change_pct"], reverse=True),
+                        "meta": self.provider.build_meta(),
+                    }
+            except Exception:
+                pass
+
         rng = random.Random(int(hashlib.sha256(f"buzz-{index_name}-{mode}-{date_str}".encode()).hexdigest()[:12], 16))
 
         nifty50_symbols = [
@@ -918,7 +1309,7 @@ class MarketAnalyticsService:
             "advances": advances,
             "declines": declines,
             "items": sorted(items, key=lambda x: x["change_pct"], reverse=True),
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_futures_pre_open(
@@ -1007,7 +1398,7 @@ class MarketAnalyticsService:
             "stock_declines": stock_dec,
             "index_advances": idx_adv,
             "index_declines": idx_dec,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_market_movers(
@@ -1023,6 +1414,60 @@ class MarketAnalyticsService:
         import random
 
         date_str = selected_date or datetime.now(timezone.utc).date().isoformat()
+        q = (search or "").strip().upper()
+
+        # Use real Dhan quotes when live provider is active
+        if not self.provider.is_mock:
+            try:
+                seg = "index" if asset.upper() == "INDEX" else ("equity" if asset.upper() == "EQUITY" else "all")
+                live_rows = self.provider.get_futures_oi(segment=seg, expiry_type=expiry_type)
+                if live_rows:
+                    matched = [r for r in live_rows if not q or q in r["symbol"]]
+                    up_rows = sorted([r for r in matched if r["price_change_pct"] >= 0], key=lambda x: x["price_change_pct"], reverse=True)
+                    dn_rows = sorted([r for r in matched if r["price_change_pct"] < 0], key=lambda x: x["price_change_pct"])
+
+                    def _mv_row(idx: int, r: dict[str, Any], is_up: bool) -> dict[str, Any]:
+                        oi_pct = float(r["oi_change_pct"])
+                        oi_int = ("L.B." if oi_pct >= 0 else "S.C.") if is_up else ("S.B." if oi_pct >= 0 else "L.U.")
+                        return {
+                            "index": idx,
+                            "name": r["symbol"],
+                            "ltp": float(r["ltp"]),
+                            "ltp_chng_pct": float(r["price_change_pct"]),
+                            "oi_chng_pct": oi_pct,
+                            "min_bo_days": "Today" if is_up else "Today",
+                            "ohl": "-",
+                            "oi_int": oi_int,
+                        }
+
+                    gainers_live = [_mv_row(i + 1, r, True) for i, r in enumerate(up_rows)]
+                    losers_live = [_mv_row(i + 1, r, False) for i, r in enumerate(dn_rows)]
+                    now_str = self.provider.build_meta()["market_session"]["exchange_time"].split(" ")[1] if " " in self.provider.build_meta()["market_session"]["exchange_time"] else "LIVE"
+                    hl_live = [
+                        {
+                            "time": now_str,
+                            "name": r["symbol"],
+                            "min_bo": "-",
+                            "ltp": float(r["ltp"]),
+                            "ltp_chng_pct": float(r["price_change_pct"]),
+                            "oi_tag": f"Vol {r['volume']:,}",
+                            "direction": "UP" if r["price_change_pct"] >= 0 else "DOWN",
+                        }
+                        for r in sorted(matched, key=lambda x: abs(float(x["price_change_pct"])), reverse=True)[:8]
+                    ]
+                    return {
+                        "mode": mode if mode in {"live", "historical"} else "live",
+                        "asset": asset,
+                        "expiry_type": expiry_type,
+                        "selected_date": date_str,
+                        "gainers": gainers_live,
+                        "losers": losers_live,
+                        "new_high_low": hl_live,
+                        "meta": self.provider.build_meta(),
+                    }
+            except Exception:
+                pass
+
         rng = random.Random(int(hashlib.sha256(f"movers-{mode}-{asset}-{expiry_type}-{date_str}".encode()).hexdigest()[:12], 16))
 
         gainer_names = [
@@ -1097,7 +1542,7 @@ class MarketAnalyticsService:
             "gainers": gainers,
             "losers": losers,
             "new_high_low": new_high_low,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_banks_analysis(
@@ -1113,10 +1558,66 @@ class MarketAnalyticsService:
 
         date_str = selected_date or datetime.now(timezone.utc).date().isoformat()
         interval_minutes = {"1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30}.get(interval, 5)
+        banks = ["hdfcbank", "icicibank", "axisbank", "sbin", "kotakbank", "indusindbank"]
+
+        # Use real Dhan intraday bank candles when live provider is active
+        get_candles_fn = getattr(self.provider, "get_candles", None)
+        if not self.provider.is_mock and callable(get_candles_fn):
+            try:
+                use_date = date_str if mode == "historical" else None
+                live_bank_syms = ["HDFCBANK", "ICICIBANK", "AXISBANK", "SBIN", "KOTAKBANK"]
+                series_by_bank: dict[str, dict[int, dict[str, Any]]] = {}
+                open_by_bank: dict[str, float] = {}
+                all_ts: set[int] = set()
+                for bsym in live_bank_syms:
+                    cb = get_candles_fn(bsym, interval=interval, range_key="1d", selected_date=use_date)
+                    if cb:
+                        series_by_bank[bsym.lower()] = {int(x["time"]): x for x in cb}
+                        open_by_bank[bsym.lower()] = float(cb[0]["open"]) or 1.0
+                        all_ts.update(int(x["time"]) for x in cb)
+                if all_ts:
+                    sorted_ts = sorted(all_ts)[-48:]
+                    live_rows = []
+                    prev_close_map: dict[str, float] = dict(open_by_bank)
+                    for ts in sorted_ts:
+                        dt_end = datetime.fromtimestamp(ts, tz=timezone.utc)
+                        dt_start = dt_end - timedelta(minutes=interval_minutes)
+                        ist_s = dt_start + timedelta(hours=5, minutes=30)
+                        ist_e = dt_end + timedelta(hours=5, minutes=30)
+                        entry: dict[str, Any] = {
+                            "time": f"{ist_s.strftime('%H:%M')}-{ist_e.strftime('%H:%M')}",
+                            "timestamp": dt_end.isoformat(),
+                            "banks": {},
+                        }
+                        for b in banks:
+                            bar = series_by_bank.get(b, {}).get(ts)
+                            if bar:
+                                cur_c = float(bar["close"])
+                                base_o = open_by_bank.get(b, cur_c) or 1.0
+                                p_pct = round(((cur_c - base_o) / base_o) * 100.0, 2)
+                                p_delta = cur_c - prev_close_map.get(b, cur_c)
+                                prev_close_map[b] = cur_c
+                                flag = "L.B." if p_delta > 0 else ("S.B." if p_delta < 0 else "-")
+                                entry["banks"][b] = {"price_pct": p_pct, "oi_pct": 0.0, "flag": flag}
+                            else:
+                                entry["banks"][b] = {"price_pct": 0.0, "oi_pct": 0.0, "flag": "-"}
+                        live_rows.append(entry)
+                    live_rows.reverse()
+                    for idx, r in enumerate(live_rows, start=1):
+                        r["index"] = idx
+                    return {
+                        "mode": mode if mode in {"live", "historical"} else "live",
+                        "selected_date": date_str,
+                        "interval": interval,
+                        "total_rows": len(live_rows),
+                        "rows": live_rows,
+                        "meta": self.provider.build_meta(),
+                    }
+            except Exception:
+                pass
+
         bar_count = 39 if interval == "5m" else min(48, max(16, 195 // interval_minutes))
         rng = random.Random(int(hashlib.sha256(f"banks-{mode}-{date_str}-{interval}".encode()).hexdigest()[:12], 16))
-
-        banks = ["hdfcbank", "icicibank", "axisbank", "sbin", "kotakbank", "indusindbank"]
         base_d = date_cls.fromisoformat(date_str)
         start_utc = datetime(base_d.year, base_d.month, base_d.day, 3, 45, tzinfo=timezone.utc)
 
@@ -1176,7 +1677,7 @@ class MarketAnalyticsService:
             "interval": interval,
             "total_rows": len(rows),
             "rows": rows,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_eod_oi_analyzer(
@@ -1191,6 +1692,74 @@ class MarketAnalyticsService:
         from datetime import date as date_cls, timedelta
 
         sym = symbol.upper()
+
+        # Use real Dhan daily historical candles when live provider is active
+        get_candles_fn = getattr(self.provider, "get_candles", None)
+        if not self.provider.is_mock and callable(get_candles_fn):
+            try:
+                range_k = "3m" if days <= 60 else ("6m" if days <= 130 else "1y")
+                daily_bars = get_candles_fn(symbol=sym, interval="1d", range_key=range_k)
+                if daily_bars:
+                    bars_slice = daily_bars[-max(10, min(days, len(daily_bars))):]
+                    live_eod_rows = []
+                    prev_close_p = float(bars_slice[0]["open"])
+                    prev_oi_v = int(bars_slice[0].get("oi") or 0)
+                    running_oi_chg = 0
+                    for b in bars_slice:
+                        d_obj = datetime.fromtimestamp(int(b["time"]), tz=timezone.utc).date()
+                        d_open = float(b["open"])
+                        d_high = float(b["high"])
+                        d_low = float(b["low"])
+                        d_close = float(b["close"])
+                        d_range = round(d_high - d_low, 1)
+                        d_range_pct = round((d_range / max(1.0, d_close)) * 100.0, 2)
+                        ltp_chg = round(d_close - prev_close_p, 2)
+                        ltp_chg_pct = round((ltp_chg / max(1.0, prev_close_p)) * 100.0, 2)
+                        cur_oi_v = int(b.get("oi") or 0)
+                        oi_chg = cur_oi_v - prev_oi_v
+                        oi_chg_pct = round((oi_chg / max(1, prev_oi_v)) * 100.0, 2) if prev_oi_v > 0 else 0.0
+                        running_oi_chg += oi_chg
+                        buildup, _ = classify_buildup(ltp_chg, oi_chg)
+                        interp_map = {
+                            "Long Build-up": "Long Build Up",
+                            "Short Build-up": "Short Build Up",
+                            "Short Covering": "Short Covering",
+                            "Long Unwinding": "Long Unwinding",
+                            "Neutral": "Short Covering" if ltp_chg >= 0 else "Long Unwinding",
+                        }
+                        live_eod_rows.append({
+                            "date": d_obj.strftime("%d-%m-%Y"),
+                            "iso_date": d_obj.isoformat(),
+                            "total_oi": cur_oi_v,
+                            "day_open": round(d_open, 2),
+                            "day_high": round(d_high, 2),
+                            "day_low": round(d_low, 2),
+                            "volume": int(b.get("volume") or 0),
+                            "ltp": round(d_close, 2),
+                            "day_range": d_range,
+                            "day_range_pct": d_range_pct,
+                            "ltp_change": ltp_chg,
+                            "oi_change": oi_chg,
+                            "ltp_change_pct": ltp_chg_pct,
+                            "oi_change_pct": oi_chg_pct,
+                            "cumulative_oi_chg": running_oi_chg,
+                            "interpretation": interp_map.get(buildup, "Short Covering"),
+                        })
+                        prev_close_p = d_close
+                        prev_oi_v = cur_oi_v
+                    live_eod_rows.reverse()
+                    for idx, r in enumerate(live_eod_rows, start=1):
+                        r["index"] = idx
+                    return {
+                        "symbol": sym,
+                        "expiry_type": expiry_type,
+                        "total_rows": len(live_eod_rows),
+                        "rows": live_eod_rows,
+                        "meta": self.provider.build_meta(),
+                    }
+            except Exception:
+                pass
+
         base_map = {"NIFTY": 25390.0, "BANKNIFTY": 62920.0, "FINNIFTY": 28290.0, "MIDCPNIFTY": 14198.0}
         ltp = base_map.get(sym, 62920.0)
         factor = 1.0 if expiry_type == "current" else 0.38
@@ -1262,7 +1831,7 @@ class MarketAnalyticsService:
             "expiry_type": expiry_type,
             "total_rows": len(rows),
             "rows": rows,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_options_strike_analysis(
@@ -1399,7 +1968,7 @@ class MarketAnalyticsService:
             "selected_date": date_str,
             "rows": table_rows,
             "chart_series": series,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_options_oi_spurt(
@@ -1461,7 +2030,7 @@ class MarketAnalyticsService:
             "mode": mode if mode in {"live", "historical"} else "live",
             "symbol": chain["symbol"],
             "expiry": chain["expiry"],
-            "available_expiries": self.provider.list_instruments()[0]["expiries"],
+            "available_expiries": chain.get("available_expiries") or self.provider.list_instruments()[0]["expiries"],
             "spot_price": chain["spot_price"],
             "selected_date": selected_date or datetime.now(timezone.utc).date().isoformat(),
             "long_build_up": long_build_up,
@@ -1600,7 +2169,7 @@ class MarketAnalyticsService:
             "limit": safe_limit,
             "total": total,
             "items": paged,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_fii_dii_capital_market(
@@ -1749,7 +2318,7 @@ class MarketAnalyticsService:
             "total": total,
             "chart_series": chart_series,
             "rows": paged,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_fii_derivative_stats(
@@ -1807,7 +2376,7 @@ class MarketAnalyticsService:
             "total": total,
             "chart_series": chart_series,
             "rows": paged,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_participant_wise_oi(self, selected_date: str | None = None) -> dict[str, Any]:
@@ -1895,7 +2464,7 @@ class MarketAnalyticsService:
             "selected_date": date_str,
             "display_date": d_obj.strftime("%a, %b %d, %Y"),
             "groups": groups,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_fii_long_short_ratio(self, days: int = 240) -> dict[str, Any]:
@@ -1953,7 +2522,7 @@ class MarketAnalyticsService:
             "as_on": latest["display_date"],
             "latest_lsr": latest["lsr"],
             "series": series,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_world_indices(self) -> dict[str, Any]:
@@ -2000,9 +2569,9 @@ class MarketAnalyticsService:
             })
 
         return {
-            "last_updated": self.provider.build_meta()["market_session"]["exchange_time"],
+            "last_updated": self._sample_meta()["market_session"]["exchange_time"],
             "indices": indices,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_vix_index(self, mode: str = "live", selected_date: str | None = None) -> dict[str, Any]:
@@ -2018,6 +2587,40 @@ class MarketAnalyticsService:
         except ValueError:
             d_obj = datetime.now(timezone.utc).date()
             date_str = d_obj.isoformat()
+
+        # Use real Dhan intraday candles for India VIX, NIFTY, and BANKNIFTY when live provider is active
+        get_candles_fn = getattr(self.provider, "get_candles", None)
+        if not self.provider.is_mock and callable(get_candles_fn):
+            try:
+                use_date = date_str if mode == "historical" else None
+                vix_bars = get_candles_fn("INDIAVIX", interval="5m", range_key="1d", selected_date=use_date)
+                nifty_bars = get_candles_fn("NIFTY", interval="5m", range_key="1d", selected_date=use_date)
+                bank_bars = get_candles_fn("BANKNIFTY", interval="5m", range_key="1d", selected_date=use_date)
+                if nifty_bars:
+                    vix_map = {int(b["time"]): float(b["close"]) for b in vix_bars}
+                    bank_map = {int(b["time"]): float(b["close"]) for b in bank_bars}
+                    last_vix = vix_bars[0]["close"] if vix_bars else 0.0
+                    last_bank = bank_bars[0]["close"] if bank_bars else 0.0
+                    live_series: list[dict[str, Any]] = []
+                    for nb in nifty_bars:
+                        ts = int(nb["time"])
+                        last_vix = vix_map.get(ts, last_vix)
+                        last_bank = bank_map.get(ts, last_bank)
+                        t_ist = datetime.fromtimestamp(ts, tz=timezone.utc) + timedelta(hours=5, minutes=30)
+                        live_series.append({
+                            "time": t_ist.strftime("%H:%M"),
+                            "vix": round(float(last_vix), 2),
+                            "nifty": round(float(nb["close"]), 2),
+                            "banknifty": round(float(last_bank), 2),
+                        })
+                    return {
+                        "mode": mode if mode in {"live", "historical"} else "live",
+                        "selected_date": date_str,
+                        "series": live_series,
+                        "meta": self.provider.build_meta(),
+                    }
+            except Exception:
+                pass
 
         dash = self.provider.get_dashboard_data()["indices"]
         nifty_base = dash[0]["spot_price"]
@@ -2055,7 +2658,7 @@ class MarketAnalyticsService:
             "mode": mode if mode in {"live", "historical"} else "live",
             "selected_date": date_str,
             "series": series,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_market_holidays(self, year: int = 2026) -> dict[str, Any]:
@@ -2112,7 +2715,7 @@ class MarketAnalyticsService:
             "server_date": today.isoformat(),
             "total": len(holidays),
             "holidays": holidays,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 
     def get_update_logs(self) -> dict[str, Any]:
@@ -2171,6 +2774,6 @@ class MarketAnalyticsService:
         return {
             "total_groups": len(entries),
             "logs": entries,
-            "meta": self.provider.build_meta(),
+            "meta": self._sample_meta(),
         }
 

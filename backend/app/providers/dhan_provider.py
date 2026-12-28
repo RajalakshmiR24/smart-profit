@@ -6,6 +6,7 @@ Connects ONLY to official documented DhanHQ v2 REST endpoints:
   - POST /v2/marketfeed/quote         (live LTP, OHLC, Volume, OI)
   - POST /v2/optionchain/expirylist   (active expiry dates)
   - POST /v2/optionchain              (live Option Chain with OI, IV, Greeks, Bid/Ask)
+  - POST /v2/charts/historical        (daily historical OHLCV + OI candles)
   - POST /v2/charts/intraday          (historical intraday OHLCV + OI candles)
 
 Never leaks access tokens in responses or logs. Includes short TTL caching
@@ -138,6 +139,8 @@ class DhanMarketDataProvider(MarketDataProvider):
             return ("optionchain", 3.2)
         if path.startswith("/marketfeed"):
             return ("marketfeed", 1.2)
+        if path.startswith("/charts"):
+            return ("charts", 0.5)
         return ("default", 0.35)
 
     def _request(
@@ -258,7 +261,18 @@ class DhanMarketDataProvider(MarketDataProvider):
         }
 
     def _get_spec(self, symbol: str) -> dict[str, Any]:
-        sym = symbol.upper()
+        sym = symbol.upper().replace(" ", "")
+        if sym in {"INDIAVIX", "VIX"}:
+            return {
+                "symbol": "INDIAVIX",
+                "name": "India VIX",
+                "instrument_type": "INDEX",
+                "sector": "Volatility",
+                "security_id": INDIA_VIX_SECURITY_ID,
+                "seg": "IDX_I",
+                "lot_size": 1,
+                "strike_step": 1.0,
+            }
         return self._spec_map.get(sym, self._spec_map["NIFTY"])
 
     def _fetch_expiry_list(self, symbol: str) -> list[str]:
@@ -604,6 +618,152 @@ class DhanMarketDataProvider(MarketDataProvider):
             "points": [point],
         }
 
+    @staticmethod
+    def _parse_chart_arrays(res: dict[str, Any]) -> list[dict[str, Any]]:
+        """Normalize DhanHQ v2 chart arrays into strictly ascending OHLCV(+OI) bars."""
+        opens = res.get("open") or []
+        highs = res.get("high") or []
+        lows = res.get("low") or []
+        closes = res.get("close") or []
+        volumes = res.get("volume") or []
+        ois = res.get("open_interest") or res.get("oi") or []
+        timestamps = res.get("timestamp") or []
+        by_ts: dict[int, dict[str, Any]] = {}
+        for i, raw_ts in enumerate(timestamps):
+            try:
+                ts = int(raw_ts)
+            except (TypeError, ValueError):
+                continue
+            by_ts[ts] = {
+                "time": ts,
+                "open": round(float(opens[i]), 2) if i < len(opens) else 0.0,
+                "high": round(float(highs[i]), 2) if i < len(highs) else 0.0,
+                "low": round(float(lows[i]), 2) if i < len(lows) else 0.0,
+                "close": round(float(closes[i]), 2) if i < len(closes) else 0.0,
+                "volume": int(volumes[i]) if i < len(volumes) else 0,
+                "oi": int(ois[i]) if i < len(ois) else 0,
+            }
+        return [by_ts[k] for k in sorted(by_ts.keys())]
+
+    @staticmethod
+    def _resample_candles(bars: list[dict[str, Any]], bucket_seconds: int) -> list[dict[str, Any]]:
+        """Resample 1m OHLCV(+OI) candles into larger buckets (e.g., 3m = 180s)."""
+        if not bars or bucket_seconds <= 60:
+            return bars
+        buckets: dict[int, list[dict[str, Any]]] = {}
+        for bar in bars:
+            b_ts = (int(bar["time"]) // bucket_seconds) * bucket_seconds
+            buckets.setdefault(b_ts, []).append(bar)
+        out: list[dict[str, Any]] = []
+        for b_ts in sorted(buckets.keys()):
+            grp = buckets[b_ts]
+            out.append({
+                "time": b_ts,
+                "open": grp[0]["open"],
+                "high": max(x["high"] for x in grp),
+                "low": min(x["low"] for x in grp),
+                "close": grp[-1]["close"],
+                "volume": sum(x["volume"] for x in grp),
+                "oi": grp[-1]["oi"],
+            })
+        return out
+
+    def get_candles(
+        self,
+        symbol: str,
+        interval: str = "5m",
+        range_key: str = "5d",
+        selected_date: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Fetch real OHLCV candles from DhanHQ v2 historical (daily) or intraday endpoints."""
+        spec = self._get_spec(symbol)
+        instrument = "INDEX" if spec["instrument_type"] == "INDEX" else "EQUITY"
+        today = date.today()
+        use_daily = interval == "1d" or (not selected_date and range_key in {"1m", "3m", "6m", "1y", "5y"})
+
+        if use_daily:
+            days_map = {"1d": 15, "5d": 30, "1m": 35, "3m": 95, "6m": 185, "1y": 370, "5y": 1830}
+            lookback = days_map.get(range_key, 370)
+            from_str = (today - timedelta(days=lookback)).isoformat()
+            # Dhan /charts/historical treats toDate as non-inclusive
+            to_str = (today + timedelta(days=1)).isoformat()
+            cache_key = f"hist_d:{spec['symbol']}:{from_str}:{to_str}"
+            cached = self._cache_get(cache_key, ttl_seconds=300.0)
+            if cached is not None:
+                return cached
+            res = self._request(
+                "POST",
+                "/charts/historical",
+                {
+                    "securityId": str(spec["security_id"]),
+                    "exchangeSegment": spec["seg"],
+                    "instrument": instrument,
+                    "expiryCode": 0,
+                    "oi": False,
+                    "fromDate": from_str,
+                    "toDate": to_str,
+                },
+            )
+            bars = self._parse_chart_arrays(res)
+            if bars:
+                self._cache_set(cache_key, bars)
+            return bars
+
+        # Intraday endpoint supports 1, 5, 15, 25, 60 minute intervals
+        need_3m = interval == "3m"
+        need_30m = interval == "30m"
+        dhan_iv = {
+            "1m": "1",
+            "3m": "1",
+            "5m": "5",
+            "15m": "15",
+            "30m": "15",
+            "1h": "60",
+        }.get(interval, "5")
+
+        if selected_date:
+            from_str = f"{selected_date} 09:15:00"
+            to_str = f"{selected_date} 15:30:00"
+        else:
+            # DhanHQ v2 /charts/intraday supports up to 90 days per request.
+            # Return full intraday history (not just 1d/5d) so users can scroll left freely
+            # across months of real trading sessions like TradingView.
+            lookback_days = 30 if interval == "1m" else (60 if interval == "3m" else 88)
+            from_str = f"{(today - timedelta(days=lookback_days)).isoformat()} 09:15:00"
+            to_str = f"{today.isoformat()} 15:30:00"
+
+        cache_key = f"hist_i:{spec['symbol']}:{dhan_iv}:{from_str}:{to_str}"
+        cached = self._cache_get(cache_key, ttl_seconds=120.0)
+        if cached is not None:
+            bars = cached
+        else:
+            res = self._request(
+                "POST",
+                "/charts/intraday",
+                {
+                    "securityId": str(spec["security_id"]),
+                    "exchangeSegment": spec["seg"],
+                    "instrument": instrument,
+                    "interval": dhan_iv,
+                    "oi": False,
+                    "fromDate": from_str,
+                    "toDate": to_str,
+                },
+            )
+            bars = self._parse_chart_arrays(res)
+            if bars:
+                self._cache_set(cache_key, bars)
+
+        if need_3m:
+            bars = self._resample_candles(bars, 180)
+        elif need_30m:
+            bars = self._resample_candles(bars, 1800)
+
+        # Cap to keep browser rendering silky-smooth (~60+ trading days on 3m/5m/15m)
+        if not selected_date and len(bars) > 8000:
+            bars = bars[-8000:]
+        return bars
+
     def get_historical_series(
         self,
         symbol: str,
@@ -611,43 +771,27 @@ class DhanMarketDataProvider(MarketDataProvider):
         selected_date: str | None = None,
         interval: str = "15m",
     ) -> list[dict[str, Any]]:
-        spec = self._get_spec(symbol)
-        d_str = selected_date or date.today().isoformat()
-        interval_map = {"1m": "1", "3m": "5", "5m": "5", "15m": "15", "30m": "15", "1h": "60", "1d": "60"}
-        dhan_interval = interval_map.get(interval, "15")
-        instrument = "INDEX" if spec["instrument_type"] == "INDEX" else "EQUITY"
-        res = self._request(
-            "POST",
-            "/charts/intraday",
-            {
-                "securityId": str(spec["security_id"]),
-                "exchangeSegment": spec["seg"],
-                "instrument": instrument,
-                "interval": dhan_interval,
-                "oi": dataset_type == "oi",
-                "fromDate": d_str,
-                "toDate": d_str,
-            },
+        range_key = "1y" if interval == "1d" else "1d"
+        bars = self.get_candles(
+            symbol=symbol,
+            interval=interval,
+            range_key=range_key,
+            selected_date=None if interval == "1d" else selected_date,
         )
-        opens = res.get("open") or []
-        highs = res.get("high") or []
-        lows = res.get("low") or []
-        closes = res.get("close") or []
-        volumes = res.get("volume") or []
-        timestamps = res.get("timestamp") or []
-        out: list[dict[str, Any]] = []
-        for i, ts in enumerate(timestamps):
-            dt_str = datetime.fromtimestamp(int(ts), tz=timezone.utc).strftime("%H:%M")
-            out.append({
-                "time": dt_str,
-                "timestamp": int(ts),
-                "open": float(opens[i]) if i < len(opens) else 0.0,
-                "high": float(highs[i]) if i < len(highs) else 0.0,
-                "low": float(lows[i]) if i < len(lows) else 0.0,
-                "close": float(closes[i]) if i < len(closes) else 0.0,
-                "volume": int(volumes[i]) if i < len(volumes) else 0,
-            })
-        return out
+        fmt = "%Y-%m-%d" if interval == "1d" else "%H:%M"
+        return [
+            {
+                "time": datetime.fromtimestamp(int(b["time"]), tz=timezone.utc).strftime(fmt),
+                "timestamp": int(b["time"]),
+                "open": b["open"],
+                "high": b["high"],
+                "low": b["low"],
+                "close": b["close"],
+                "volume": b["volume"],
+                "oi": b.get("oi", 0),
+            }
+            for b in bars
+        ]
 
     def get_additional_analytics(self, symbol: str, expiry: str | None = None) -> dict[str, Any]:
         oc = self.get_option_chain(symbol, expiry)

@@ -298,6 +298,7 @@ export function MultiLegPriceView() {
         background: { type: ColorType.Solid, color: isLight ? "#ffffff" : "#0b1222" },
         textColor: isLight ? "#475569" : "#8b9bb8",
         fontSize: 11,
+        attributionLogo: false,
       },
       grid: {
         vertLines: { color: isLight ? "#f1f5f9" : "#111a2e" },
@@ -419,6 +420,7 @@ export function MultiLegPriceView() {
           background: { type: ColorType.Solid, color: isLight ? "#ffffff" : "#0b1222" },
           textColor: isLight ? "#475569" : "#8b9bb8",
           fontSize: 10,
+          attributionLogo: false,
         },
         grid: {
           vertLines: { visible: false },

@@ -122,3 +122,101 @@ def test_dhan_dashboard_has_top_level_breadth_keys_and_caches():
         assert d2["indices"][0]["spot_price"] == 24750.0
         assert calls["count"] == 1  # served from cache!
 
+
+def test_dhan_historical_and_intraday_candles_and_service_meta():
+    from app.services.market_service import MarketAnalyticsService
+
+    provider = DhanMarketDataProvider(client_id="1000000123", access_token="dummy_jwt_token_value_for_test")
+    seen_urls: list[str] = []
+
+    def fake_charts(self, method, url, headers=None, json=None):
+        seen_urls.append(url)
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.raise_for_status = lambda: None
+        if url.endswith("/charts/historical"):
+            assert json["expiryCode"] == 0
+            assert json["oi"] is False
+            resp.json.return_value = {
+                "open": [24500.0, 24600.0],
+                "high": [24650.0, 24720.0],
+                "low": [24450.0, 24580.0],
+                "close": [24610.0, 24705.0],
+                "volume": [0, 0],
+                "timestamp": [1735000000, 1735086400],
+            }
+        elif url.endswith("/charts/intraday"):
+            # 6 x 1m bars -> resamples cleanly to 2 x 3m bars
+            base = 1735100100
+            resp.json.return_value = {
+                "open": [25000.0 + i for i in range(6)],
+                "high": [25010.0 + i for i in range(6)],
+                "low": [24995.0 + i for i in range(6)],
+                "close": [25005.0 + i for i in range(6)],
+                "volume": [100] * 6,
+                "timestamp": [base + i * 60 for i in range(6)],
+            }
+        elif url.endswith("/optionchain/expirylist"):
+            resp.json.return_value = {"status": "success", "data": ["2026-12-31"]}
+        elif url.endswith("/optionchain"):
+            resp.json.return_value = {
+                "status": "success",
+                "data": {"last_price": 24705.0, "oc": {"24700.000000": {"ce": {"oi": 500000}, "pe": {"oi": 600000}}}},
+            }
+        else:
+            resp.json.return_value = {}
+        return resp
+
+    with patch("httpx.Client.request", new=fake_charts):
+        daily = provider.get_candles("NIFTY", interval="1d", range_key="1y")
+        assert len(daily) == 2
+        assert daily[-1]["close"] == 24705.0
+        assert any(u.endswith("/charts/historical") for u in seen_urls)
+
+        resampled = provider.get_candles("NIFTY", interval="3m", range_key="5d")
+        assert len(resampled) == 2
+        assert resampled[0]["volume"] == 300
+        assert any(u.endswith("/charts/intraday") for u in seen_urls)
+
+        svc = MarketAnalyticsService(provider)
+        adv = svc.get_advance_chart("NIFTY", interval="1d", range_key="1y")
+        assert adv["meta"]["is_mock"] is False
+        assert adv["meta"]["data_source"] == "DHAN_LIVE"
+        assert adv["contract"] == "NIFTY SPOT"
+        assert adv["oi_profile"][0]["call_oi"] == 500000
+
+        fa = svc.get_futures_analysis("NIFTY", mode="historical", interval="3m", selected_date="2026-12-28")
+        assert fa["meta"]["is_mock"] is False
+        assert fa["meta"]["data_source"] == "DHAN_LIVE"
+        assert fa["total_rows"] == 2
+
+        eod = svc.get_eod_oi_analyzer("NIFTY", days=10)
+        assert eod["meta"]["is_mock"] is False
+        assert eod["meta"]["data_source"] == "DHAN_LIVE"
+        assert eod["total_rows"] == 2
+
+        spurt = svc.get_options_oi_spurt("NIFTY")
+        assert spurt["meta"]["is_mock"] is False
+        assert spurt["meta"]["data_source"] == "DHAN_LIVE"
+
+        vix_spec = provider._get_spec("INDIAVIX")
+        assert vix_spec["security_id"] == 21
+        assert vix_spec["seg"] == "IDX_I"
+
+        vix_data = svc.get_vix_index(mode="live")
+        assert vix_data["meta"]["is_mock"] is False
+        assert vix_data["meta"]["data_source"] == "DHAN_LIVE"
+        assert len(vix_data["series"]) == 6
+
+        banks_data = svc.get_banks_analysis(mode="live", interval="5m")
+        assert banks_data["meta"]["is_mock"] is False
+        assert banks_data["meta"]["data_source"] == "DHAN_LIVE"
+        assert banks_data["total_rows"] >= 1
+
+        cd_data = svc.get_connecting_dots("BANKNIFTY", mode="live", interval="3m")
+        assert cd_data["meta"]["is_mock"] is False
+        assert cd_data["meta"]["data_source"] == "DHAN_LIVE"
+        assert cd_data["total_rows"] == 2
+        assert cd_data["rows"][0]["dow_jones"] == "NEUTRAL"
+
+

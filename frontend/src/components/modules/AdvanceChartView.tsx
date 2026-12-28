@@ -4,20 +4,26 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   createChart,
   ColorType,
+  CrosshairMode,
   LineStyle,
   PriceScaleMode,
   type IChartApi,
   type SeriesMarker,
   type Time,
 } from "lightweight-charts";
+import Link from "next/link";
 import {
+  ArrowDown,
+  ArrowUp,
   Camera,
   CandlestickChart,
   Crosshair,
   Eye,
   EyeOff,
   FunctionSquare,
+  GripVertical,
   Heart,
+  LayoutGrid,
   Lock,
   Magnet,
   Maximize2,
@@ -39,6 +45,10 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { ChartDrawingOverlay, type DrawingItem } from "@/components/charts/ChartDrawingOverlay";
+import { IndicatorsModal } from "@/components/charts/IndicatorsModal";
+import { SymbolSearchModal, type SymbolSearchItem } from "@/components/charts/SymbolSearchModal";
+import { computeExtraIndicator, type ComputedIndicator } from "@/lib/indicatorCatalog";
 import { apiFetch, buildQuery } from "@/lib/api";
 import { useMarket } from "@/context/MarketContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -90,21 +100,18 @@ const DEFAULT_INDICATORS: IndicatorState = {
   rsi: true,
 };
 
-const SYMBOLS = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "RELIANCE", "HDFCBANK", "ICICIBANK", "SBIN"];
 const INTERVALS = ["1m", "3m", "5m", "15m", "30m", "1h", "1d"];
 const RANGES = ["5y", "1y", "6m", "3m", "1m", "5d", "1d"] as const;
 
 const DRAWING_TOOLS = [
   { id: "crosshair", icon: Crosshair, label: "Crosshair" },
-  { id: "trendline", icon: TrendingUp, label: "Trend Line" },
-  { id: "fib", icon: SlidersHorizontal, label: "Fib Retracement" },
-  { id: "brush", icon: Pencil, label: "Brush" },
-  { id: "text", icon: Type, label: "Text Note" },
-  { id: "favorite", icon: Heart, label: "Highlight" },
-  { id: "measure", icon: Ruler, label: "Measure" },
-  { id: "pointer", icon: MousePointer2, label: "Select" },
-  { id: "magnet", icon: Magnet, label: "Magnet Mode" },
-  { id: "lock", icon: Lock, label: "Lock Drawings" },
+  { id: "trendline", icon: TrendingUp, label: "Trend Line (2 clicks)" },
+  { id: "fib", icon: SlidersHorizontal, label: "Fib Retracement (2 clicks)" },
+  { id: "brush", icon: Pencil, label: "Brush (drag)" },
+  { id: "text", icon: Type, label: "Text Note (click)" },
+  { id: "favorite", icon: Heart, label: "Highlight Marker (click)" },
+  { id: "measure", icon: Ruler, label: "Measure Price Range (2 clicks)" },
+  { id: "pointer", icon: MousePointer2, label: "Select / Pan" },
 ];
 
 export function AdvanceChartView({
@@ -126,13 +133,28 @@ export function AdvanceChartView({
   const priceRef = useRef<HTMLDivElement | null>(null);
   const volRef = useRef<HTMLDivElement | null>(null);
   const rsiRef = useRef<HTMLDivElement | null>(null);
+  const extraPaneRefs = useRef<Array<HTMLDivElement | null>>([]);
   const mainChartRef = useRef<IChartApi | null>(null);
+  const chartMapRef = useRef<Record<string, IChartApi>>({});
+  const paneHeightsRef = useRef<Record<string, number>>({});
+  const [paneHeights, setPaneHeights] = useState<Record<string, number>>({
+    main: compact ? 330 : 390,
+    volume: compact ? 90 : 105,
+    rsi: compact ? 98 : 115,
+  });
+  const [paneOrder, setPaneOrder] = useState<string[]>(["volume", "rsi"]);
+  const [draggingPane, setDraggingPane] = useState<string | null>(null);
+  const [dragOverPane, setDragOverPane] = useState<string | null>(null);
 
   const [symbol, setSymbol] = useState(defaultSymbol);
+  const [displaySymbol, setDisplaySymbol] = useState(`${defaultSymbol}-I`);
+  const [showSymbolSearch, setShowSymbolSearch] = useState(false);
+  const [symbolSearchSeed, setSymbolSearchSeed] = useState(`${defaultSymbol}-I`);
   const [interval, setInterval] = useState(defaultInterval);
   const [rangeKey, setRangeKey] = useState<string>("5d");
   const [chartType, setChartType] = useState<"candles" | "line">("candles");
   const [indicators, setIndicators] = useState<IndicatorState>(DEFAULT_INDICATORS);
+  const [activeExtras, setActiveExtras] = useState<string[]>([]);
   const [historyStack, setHistoryStack] = useState<IndicatorState[]>([DEFAULT_INDICATORS]);
   const [historyIdx, setHistoryIdx] = useState(0);
   const [showIndMenu, setShowIndMenu] = useState(false);
@@ -140,7 +162,12 @@ export function AdvanceChartView({
   const [audioAlerts, setAudioAlerts] = useState(false);
   const [showOiBar, setShowOiBar] = useState(false);
   const [hideDrawings, setHideDrawings] = useState(false);
+  const [magnetOn, setMagnetOn] = useState(false);
+  const [drawLocked, setDrawLocked] = useState(false);
   const [activeTool, setActiveTool] = useState("crosshair");
+  const [drawings, setDrawings] = useState<DrawingItem[]>([]);
+  const [drawHistory, setDrawHistory] = useState<DrawingItem[][]>([[]]);
+  const [drawHistIdx, setDrawHistIdx] = useState(0);
   const [scaleMode, setScaleMode] = useState<"normal" | "log" | "pct">("normal");
   const [autoScale, setAutoScale] = useState(true);
   const [saveToast, setSaveToast] = useState<string | null>(null);
@@ -159,13 +186,30 @@ export function AdvanceChartView({
       if (saved) {
         const parsed = JSON.parse(saved) as Partial<{
           indicators: IndicatorState;
+          activeExtras: string[];
+          paneHeights: Record<string, number>;
+          paneOrder: string[];
           chartType: "candles" | "line";
           showOiBar: boolean;
+          drawings: DrawingItem[];
         }>;
         Promise.resolve().then(() => {
           if (parsed.indicators) setIndicators({ ...DEFAULT_INDICATORS, ...parsed.indicators });
+          if (Array.isArray(parsed.activeExtras)) setActiveExtras(parsed.activeExtras);
+          if (parsed.paneHeights && typeof parsed.paneHeights === "object") {
+            setPaneHeights((prev) => ({ ...prev, ...parsed.paneHeights }));
+            paneHeightsRef.current = { ...paneHeightsRef.current, ...parsed.paneHeights };
+          }
+          if (Array.isArray(parsed.paneOrder) && parsed.paneOrder.length > 0) {
+            setPaneOrder(parsed.paneOrder);
+          }
           if (parsed.chartType) setChartType(parsed.chartType);
           if (typeof parsed.showOiBar === "boolean") setShowOiBar(parsed.showOiBar);
+          if (Array.isArray(parsed.drawings)) {
+            setDrawings(parsed.drawings);
+            setDrawHistory([parsed.drawings]);
+            setDrawHistIdx(0);
+          }
         });
       }
     } catch {
@@ -190,6 +234,16 @@ export function AdvanceChartView({
     const id = window.setInterval(updateClock, 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  const handleRangeClick = (nextRange: string) => {
+    const curIntraday = rangeKey === "1d" || rangeKey === "5d";
+    const nextIntraday = nextRange === "1d" || nextRange === "5d";
+    // Switching between 1d and 5d zooms immediately over the loaded history without a loading flicker
+    if (!(curIntraday && nextIntraday)) {
+      setLoading(true);
+    }
+    setRangeKey(nextRange);
+  };
 
   // Fetch Advance Chart OHLCV + OI series
   useEffect(() => {
@@ -217,15 +271,105 @@ export function AdvanceChartView({
   const computed = useMemo(() => {
     const bars = data?.candles ?? [];
     if (bars.length === 0) return null;
-    const vwap = calcVWAP(bars);
+    const vwap = calcVWAP(bars, data?.interval !== "1d");
     const vwma = calcVWMA(bars, 20);
     const supertrend = calcSuperTrend(bars, 10, 2);
     const volBars = bars.map((b) => ({ time: b.time, value: b.volume }));
     const volSma = calcSMA(volBars, 20);
     const rsi = calcRSI(bars, 14);
     const rsiSma = calcSMA(rsi, 14);
-    return { bars, vwap, vwma, supertrend, volSma, rsi, rsiSma };
-  }, [data]);
+    const extraComputed = activeExtras
+      .map((id) => computeExtraIndicator(id, bars))
+      .filter((x): x is ComputedIndicator => x !== null);
+    const extraOverlays = extraComputed.filter((x) => x.kind === "overlay");
+    const extraOscillators = extraComputed.filter((x) => x.kind === "oscillator");
+    return { bars, vwap, vwma, supertrend, volSma, rsi, rsiSma, extraOverlays, extraOscillators };
+  }, [data, activeExtras]);
+
+  const toggleExtra = (id: string) => {
+    setActiveExtras((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  // Sync mutable height ref for 60fps splitter drags without rebuilding charts
+  useEffect(() => {
+    paneHeightsRef.current = { ...paneHeightsRef.current, ...paneHeights };
+  }, [paneHeights]);
+
+  // Visible lower pane keys in user-chosen drag-and-drop order
+  const orderedLowerPanes = useMemo(() => {
+    const visible: string[] = [];
+    if (indicators.volume) visible.push("volume");
+    if (indicators.rsi) visible.push("rsi");
+    (computed?.extraOscillators ?? []).forEach((osc) => visible.push(osc.id));
+    const ordered = paneOrder.filter((k) => visible.includes(k));
+    visible.forEach((k) => {
+      if (!ordered.includes(k)) ordered.push(k);
+    });
+    return ordered;
+  }, [indicators.volume, indicators.rsi, computed?.extraOscillators, paneOrder]);
+
+  const moveLowerPane = (paneKey: string, dir: -1 | 1) => {
+    const idx = orderedLowerPanes.indexOf(paneKey);
+    const targetIdx = idx + dir;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= orderedLowerPanes.length) return;
+    const next = [...orderedLowerPanes];
+    [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+    setPaneOrder(next);
+  };
+
+  const dropLowerPane = (srcKey: string, dstKey: string) => {
+    if (!srcKey || srcKey === dstKey) return;
+    const next = [...orderedLowerPanes];
+    const from = next.indexOf(srcKey);
+    const to = next.indexOf(dstKey);
+    if (from < 0 || to < 0) return;
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    setPaneOrder(next);
+  };
+
+  const startPaneResize = (topKey: string, bottomKey: string, e: React.PointerEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startY = e.clientY;
+    const defaultH = (k: string) =>
+      k === "main" ? (compact ? 330 : 390) : k === "rsi" ? (compact ? 98 : 115) : compact ? 92 : 108;
+    const startTop = paneHeightsRef.current[topKey] ?? defaultH(topKey);
+    const startBot = paneHeightsRef.current[bottomKey] ?? defaultH(bottomKey);
+    const minTop = topKey === "main" ? 180 : 56;
+    const minBot = bottomKey === "main" ? 180 : 56;
+    let lastTop = startTop;
+    let lastBot = startBot;
+
+    const onMove = (ev: PointerEvent) => {
+      const dy = ev.clientY - startY;
+      const clampedDy = Math.max(minTop - startTop, Math.min(startBot - minBot, dy));
+      lastTop = Math.round(startTop + clampedDy);
+      lastBot = Math.round(startBot - clampedDy);
+      paneHeightsRef.current[topKey] = lastTop;
+      paneHeightsRef.current[bottomKey] = lastBot;
+      chartMapRef.current[topKey]?.applyOptions({ height: lastTop });
+      chartMapRef.current[bottomKey]?.applyOptions({ height: lastBot });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      const next = { ...paneHeightsRef.current, [topKey]: lastTop, [bottomKey]: lastBot };
+      setPaneHeights(next);
+      try {
+        window.localStorage.setItem(
+          storageKey,
+          JSON.stringify({ indicators, activeExtras, paneHeights: next, paneOrder, chartType, showOiBar, drawings })
+        );
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
 
   const applyIndicators = (next: IndicatorState) => {
     setIndicators(next);
@@ -238,7 +382,59 @@ export function AdvanceChartView({
     applyIndicators({ ...indicators, [key]: !indicators[key] });
   };
 
+  const commitDrawings = (next: DrawingItem[]) => {
+    setDrawings(next);
+    const sliced = drawHistory.slice(0, drawHistIdx + 1);
+    setDrawHistory([...sliced, next]);
+    setDrawHistIdx(sliced.length);
+    try {
+      window.localStorage.setItem(
+        storageKey,
+        JSON.stringify({ indicators, chartType, showOiBar, drawings: next })
+      );
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleAddDrawing = (item: DrawingItem) => {
+    commitDrawings([...drawings, item]);
+  };
+
+  const handleRemoveDrawing = (id: string) => {
+    commitDrawings(drawings.filter((d) => d.id !== id));
+  };
+
+  const handleToggleAudio = () => {
+    setAudioAlerts((prev) => {
+      const next = !prev;
+      if (next && typeof window !== "undefined") {
+        try {
+          const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.frequency.value = 660;
+          gain.gain.value = 0.08;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.14);
+        } catch {
+          // audio blocked
+        }
+      }
+      return next;
+    });
+  };
+
   const handleUndo = () => {
+    if (drawHistIdx > 0) {
+      const idx = drawHistIdx - 1;
+      setDrawHistIdx(idx);
+      setDrawings(drawHistory[idx]);
+      return;
+    }
     if (historyIdx <= 0) return;
     const idx = historyIdx - 1;
     setHistoryIdx(idx);
@@ -246,6 +442,12 @@ export function AdvanceChartView({
   };
 
   const handleRedo = () => {
+    if (drawHistIdx < drawHistory.length - 1) {
+      const idx = drawHistIdx + 1;
+      setDrawHistIdx(idx);
+      setDrawings(drawHistory[idx]);
+      return;
+    }
     if (historyIdx >= historyStack.length - 1) return;
     const idx = historyIdx + 1;
     setHistoryIdx(idx);
@@ -256,7 +458,7 @@ export function AdvanceChartView({
     try {
       window.localStorage.setItem(
         storageKey,
-        JSON.stringify({ indicators, chartType, showOiBar })
+        JSON.stringify({ indicators, activeExtras, paneHeights, paneOrder, chartType, showOiBar, drawings })
       );
       setSaveToast("Saved");
       window.setTimeout(() => setSaveToast(null), 1800);
@@ -305,7 +507,7 @@ export function AdvanceChartView({
   useEffect(() => {
     if (!computed || !priceRef.current) return;
 
-    const { bars, vwap, vwma, supertrend, volSma, rsi, rsiSma } = computed;
+    const { bars, vwap, vwma, supertrend, volSma, rsi, rsiSma, extraOverlays, extraOscillators } = computed;
     const charts: IChartApi[] = [];
 
     const modeEnum =
@@ -320,6 +522,7 @@ export function AdvanceChartView({
       background: { type: ColorType.Solid, color: isLight ? "#ffffff" : "#0b1222" },
       textColor: isLight ? "#475569" : "#8b9bb8",
       fontSize: 10,
+      attributionLogo: false,
     };
     const commonGrid = {
       vertLines: { color: isLight ? "#eef2f6" : "#151f36" },
@@ -327,40 +530,112 @@ export function AdvanceChartView({
     };
 
     // --- 1. MAIN PRICE PANE ---
-    const mainHeight = compact
-      ? indicators.volume && indicators.rsi
-        ? 330
+    const mainHeight = paneHeightsRef.current.main ?? (
+      compact
+        ? indicators.volume && indicators.rsi
+          ? 330
+          : indicators.volume || indicators.rsi
+          ? 410
+          : 500
+        : indicators.volume && indicators.rsi
+        ? 390
         : indicators.volume || indicators.rsi
-        ? 410
-        : 500
-      : indicators.volume && indicators.rsi
-      ? 390
-      : indicators.volume || indicators.rsi
-      ? 470
-      : 560;
+        ? 470
+        : 560
+    );
+
+    const isDaily = data?.interval === "1d";
+    const fmtIstTime = (ts: Time) => {
+      if (typeof ts !== "number") return "";
+      const d = new Date(ts * 1000);
+      if (isDaily) {
+        return d.toLocaleDateString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          day: "2-digit",
+          month: "short",
+        });
+      }
+      return d.toLocaleTimeString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour12: false,
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    };
+
+    const gridBorderColor = isLight ? "#e2e8f0" : "#1e2a45";
+    const commonTimeScale = {
+      borderColor: gridBorderColor,
+      timeVisible: !isDaily,
+      secondsVisible: false,
+      fixLeftEdge: false,
+      fixRightEdge: false,
+      rightOffset: 4,
+      lockVisibleTimeRangeOnResize: true,
+      tickMarkFormatter: (time: Time) => fmtIstTime(time),
+    };
+    const commonLocalization = {
+      timeFormatter: (time: Time) => {
+        if (typeof time !== "number") return "";
+        const d = new Date(time * 1000);
+        if (isDaily) {
+          return d.toLocaleDateString("en-IN", {
+            timeZone: "Asia/Kolkata",
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          });
+        }
+        return d.toLocaleString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          hour12: false,
+          day: "2-digit",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+      },
+    };
+    const commonInteraction = {
+      handleScroll: {
+        mouseWheel: true,
+        pressedMouseMove: true,
+        horzTouchDrag: true,
+        vertTouchDrag: true,
+      },
+      handleScale: {
+        axisPressedMouseMove: { time: true, price: true },
+        mouseWheel: true,
+        pinch: true,
+      },
+    };
 
     const priceChart = createChart(priceRef.current, {
       width: priceRef.current.clientWidth || (compact ? 460 : 800),
       height: mainHeight,
       layout: commonLayout,
       grid: commonGrid,
+      localization: commonLocalization,
+      ...commonInteraction,
       crosshair: {
-        vertLine: { color: "#38bdf8", style: LineStyle.Dashed, labelBackgroundColor: "#141f38" },
-        horzLine: { color: "#38bdf8", style: LineStyle.Dashed, labelBackgroundColor: "#141f38" },
+        mode: magnetOn ? CrosshairMode.Magnet : CrosshairMode.Normal,
+        vertLine: { color: "#38bdf8", style: LineStyle.Dashed, labelBackgroundColor: isLight ? "#334155" : "#141f38" },
+        horzLine: { color: "#38bdf8", style: LineStyle.Dashed, labelBackgroundColor: isLight ? "#334155" : "#141f38" },
       },
       rightPriceScale: {
-        borderColor: "#1e2a45",
+        borderColor: gridBorderColor,
+        minimumWidth: 64,
         mode: modeEnum,
         autoScale,
+        scaleMargins: { top: 0.1, bottom: 0.1 },
       },
       timeScale: {
-        borderColor: "#1e2a45",
-        timeVisible: true,
-        secondsVisible: false,
-        visible: !indicators.volume && !indicators.rsi,
+        ...commonTimeScale,
+        visible: !indicators.volume && !indicators.rsi && extraOscillators.length === 0,
       },
     });
     mainChartRef.current = priceChart;
+    chartMapRef.current = { main: priceChart };
     charts.push(priceChart);
 
     const formattedCandles = bars.map((b) => ({
@@ -429,30 +704,38 @@ export function AdvanceChartView({
       vwmaSeries.setData(vwma.map((p) => ({ time: p.time as Time, value: p.value })));
     }
 
-    // SuperTrend 10,2 (green bullish / red bearish)
-    if (indicators.supertrend) {
-      const stUp = priceChart.addLineSeries({
-        color: "#22c55e",
+    // SuperTrend 10,2 — single continuous line colored per bar by trend (green bullish / red-brown bearish)
+    if (indicators.supertrend && supertrend.length > 0) {
+      const lastDir = supertrend[supertrend.length - 1].direction;
+      const stSeries = priceChart.addLineSeries({
+        color: lastDir === 1 ? "#16a34a" : "#b91c1c",
         lineWidth: 2,
         priceLineVisible: false,
-        lastValueVisible: false,
+        lastValueVisible: true,
+        title: "SuperTrend",
       });
-      const stDn = priceChart.addLineSeries({
-        color: "#dc2626",
-        lineWidth: 2,
-        priceLineVisible: false,
-        lastValueVisible: false,
-      });
-      stUp.setData(
-        supertrend.map((p) =>
-          p.direction === 1 ? { time: p.time as Time, value: p.value } : { time: p.time as Time }
-        )
+      stSeries.setData(
+        supertrend.map((p) => ({
+          time: p.time as Time,
+          value: p.value,
+          color: p.direction === 1 ? "#16a34a" : "#b91c1c",
+        }))
       );
-      stDn.setData(
-        supertrend.map((p) =>
-          p.direction === -1 ? { time: p.time as Time, value: p.value } : { time: p.time as Time }
-        )
-      );
+    }
+
+    // Dynamic extra overlay indicators (Bollinger Bands, EMA, SMA, Ichimoku, Keltner, etc.)
+    for (const ov of extraOverlays) {
+      for (const ln of ov.lines) {
+        const s = priceChart.addLineSeries({
+          color: ln.color,
+          lineWidth: ln.lineWidth ?? 1,
+          lineStyle: ln.dashed ? LineStyle.Dashed : LineStyle.Solid,
+          priceLineVisible: false,
+          lastValueVisible: true,
+          title: ln.label,
+        });
+        s.setData(ln.data.map((p) => ({ time: p.time as Time, value: p.value })));
+      }
     }
 
     // Update live OHLC header on crosshair hover
@@ -467,15 +750,19 @@ export function AdvanceChartView({
     });
 
     // --- 2. VOLUME PANE ---
+    const lastLowerKey = orderedLowerPanes[orderedLowerPanes.length - 1];
     if (indicators.volume && volRef.current) {
       const volChart = createChart(volRef.current, {
         width: volRef.current.clientWidth || (compact ? 460 : 800),
-        height: compact ? 90 : 105,
+        height: paneHeightsRef.current.volume ?? (compact ? 90 : 105),
         layout: commonLayout,
         grid: commonGrid,
-        rightPriceScale: { borderColor: "#1e2a45" },
-        timeScale: { borderColor: "#1e2a45", timeVisible: true, visible: !indicators.rsi },
+        localization: commonLocalization,
+        ...commonInteraction,
+        rightPriceScale: { borderColor: gridBorderColor, minimumWidth: 64 },
+        timeScale: { ...commonTimeScale, visible: lastLowerKey === "volume" },
       });
+      chartMapRef.current.volume = volChart;
       charts.push(volChart);
 
       const hist = volChart.addHistogramSeries({
@@ -501,12 +788,15 @@ export function AdvanceChartView({
     if (indicators.rsi && rsiRef.current) {
       const rsiChart = createChart(rsiRef.current, {
         width: rsiRef.current.clientWidth || (compact ? 460 : 800),
-        height: compact ? 98 : 115,
+        height: paneHeightsRef.current.rsi ?? (compact ? 98 : 115),
         layout: commonLayout,
         grid: commonGrid,
-        rightPriceScale: { borderColor: "#1e2a45" },
-        timeScale: { borderColor: "#1e2a45", timeVisible: true, visible: true },
+        localization: commonLocalization,
+        ...commonInteraction,
+        rightPriceScale: { borderColor: gridBorderColor, minimumWidth: 64 },
+        timeScale: { ...commonTimeScale, visible: lastLowerKey === "rsi" },
       });
+      chartMapRef.current.rsi = rsiChart;
       charts.push(rsiChart);
 
       const rsiSeries = rsiChart.addLineSeries({
@@ -515,7 +805,11 @@ export function AdvanceChartView({
         priceLineVisible: false,
         title: "RSI",
       });
-      rsiSeries.setData(rsi.map((p) => ({ time: p.time as Time, value: p.value })));
+      // Pad bars[0] as whitespace so RSI logical indices match price & volume 1:1
+      rsiSeries.setData([
+        { time: bars[0].time as Time },
+        ...rsi.map((p) => ({ time: p.time as Time, value: p.value })),
+      ]);
       rsiSeries.createPriceLine({ price: 70, color: "#475569", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" });
       rsiSeries.createPriceLine({ price: 30, color: "#475569", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" });
 
@@ -525,8 +819,64 @@ export function AdvanceChartView({
         priceLineVisible: false,
         lastValueVisible: false,
       });
-      rsiSmaSeries.setData(rsiSma.map((p) => ({ time: p.time as Time, value: p.value })));
+      rsiSmaSeries.setData([
+        { time: bars[0].time as Time },
+        ...rsiSma.map((p) => ({ time: p.time as Time, value: p.value })),
+      ]);
     }
+
+    // --- 4. DYNAMIC EXTRA OSCILLATOR PANES (MACD, Stochastic, ADX, CCI, OBV, etc.) ---
+    extraOscillators.forEach((osc, idx) => {
+      const el = extraPaneRefs.current[idx];
+      if (!el) return;
+      const isLast = lastLowerKey === osc.id;
+      const oscChart = createChart(el, {
+        width: el.clientWidth || (compact ? 460 : 800),
+        height: paneHeightsRef.current[osc.id] ?? (compact ? 96 : 110),
+        layout: commonLayout,
+        grid: commonGrid,
+        localization: commonLocalization,
+        ...commonInteraction,
+        rightPriceScale: { borderColor: gridBorderColor, minimumWidth: 64 },
+        timeScale: { ...commonTimeScale, visible: isLast },
+      });
+      chartMapRef.current[osc.id] = oscChart;
+      charts.push(oscChart);
+
+      osc.lines.forEach((ln) => {
+        if (ln.histogram) {
+          const hist = oscChart.addHistogramSeries({ priceLineVisible: false });
+          hist.setData(
+            ln.data.map((p) => ({
+              time: p.time as Time,
+              value: p.value,
+              color: p.value >= 0 ? "rgba(16,185,129,0.75)" : "rgba(239,68,68,0.75)",
+            }))
+          );
+        } else {
+          const s = oscChart.addLineSeries({
+            color: ln.color,
+            lineWidth: ln.lineWidth ?? 1,
+            lineStyle: ln.dashed ? LineStyle.Dashed : LineStyle.Solid,
+            priceLineVisible: false,
+            title: ln.label,
+          });
+          s.setData(ln.data.map((p) => ({ time: p.time as Time, value: p.value })));
+          if (osc.refLines) {
+            osc.refLines.forEach((level) => {
+              s.createPriceLine({
+                price: level,
+                color: "#475569",
+                lineWidth: 1,
+                lineStyle: LineStyle.Dashed,
+                axisLabelVisible: false,
+                title: "",
+              });
+            });
+          }
+        }
+      });
+    });
 
     // Synchronize visible logical range across all active panes
     let syncing = false;
@@ -539,22 +889,107 @@ export function AdvanceChartView({
         });
         syncing = false;
       });
-      src.timeScale().fitContent();
     });
 
-    const onResize = () => {
-      const w = priceRef.current?.clientWidth;
-      if (!w) return;
-      charts.forEach((c) => c.applyOptions({ width: w }));
+    const fitAll = () => {
+      syncing = true;
+      if (!isDaily && (rangeKey === "1d" || rangeKey === "5d") && bars.length > 0) {
+        const keepSessions = rangeKey === "1d" ? 1 : 5;
+        const dateOf = (ts: number) =>
+          new Date(ts * 1000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+        const seen = new Set<string>();
+        let startIdx = 0;
+        for (let i = bars.length - 1; i >= 0; i--) {
+          seen.add(dateOf(bars[i].time));
+          if (seen.size > keepSessions) {
+            startIdx = i + 1;
+            break;
+          }
+        }
+        const targetRange = { from: Math.max(0, startIdx - 1), to: bars.length + 2 };
+        charts.forEach((c) => c.timeScale().setVisibleLogicalRange(targetRange));
+      } else {
+        charts.forEach((c) => c.timeScale().fitContent());
+      }
+      syncing = false;
     };
-    window.addEventListener("resize", onResize);
+
+    const rafId = window.requestAnimationFrame(() => {
+      const w = priceRef.current?.clientWidth;
+      if (w && w > 0) charts.forEach((c) => c.applyOptions({ width: w }));
+      fitAll();
+    });
+
+    const ro = new ResizeObserver((entries) => {
+      const w = Math.floor(entries[0]?.contentRect.width ?? 0);
+      if (w > 0) {
+        charts.forEach((c) => c.applyOptions({ width: w }));
+      }
+    });
+    const priceEl = priceRef.current;
+    if (priceEl) ro.observe(priceEl);
+
+    // Enable smooth vertical UP/DOWN dragging on the price canvas via scaleMargins (zero React re-renders)
+    let vDragActive = false;
+    let vStartY = 0;
+    let curTop = 0.1;
+    let curBottom = 0.1;
+    let startTop = 0.1;
+    let startBottom = 0.1;
+
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || !priceEl) return;
+      const rect = priceEl.getBoundingClientRect();
+      // Ignore drags on the right price axis so native Y-axis zoom still works
+      if (e.clientX > rect.right - 68) return;
+      vDragActive = true;
+      vStartY = e.clientY;
+      startTop = curTop;
+      startBottom = curBottom;
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!vDragActive) return;
+      const dy = e.clientY - vStartY;
+      if (Math.abs(dy) < 4) return;
+      const deltaPct = dy / Math.max(120, mainHeight);
+      const nextTop = Math.max(0.02, Math.min(0.75, startTop + deltaPct));
+      const nextBottom = Math.max(0.02, Math.min(0.75, startBottom - deltaPct));
+      curTop = nextTop;
+      curBottom = nextBottom;
+      priceChart.priceScale("right").applyOptions({
+        scaleMargins: { top: nextTop, bottom: nextBottom },
+      });
+    };
+    const onUp = () => {
+      vDragActive = false;
+    };
+    const onDblClick = () => {
+      curTop = 0.1;
+      curBottom = 0.1;
+      priceChart.priceScale("right").applyOptions({
+        autoScale: true,
+        scaleMargins: { top: 0.1, bottom: 0.1 },
+      });
+      fitAll();
+    };
+
+    priceEl?.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    priceEl?.addEventListener("dblclick", onDblClick);
 
     return () => {
-      window.removeEventListener("resize", onResize);
+      window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+      priceEl?.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      priceEl?.removeEventListener("dblclick", onDblClick);
       mainChartRef.current = null;
+      chartMapRef.current = {};
       charts.forEach((c) => c.remove());
     };
-  }, [computed, indicators, chartType, showTrades, hideDrawings, scaleMode, autoScale, compact, theme]);
+  }, [computed, data?.interval, rangeKey, indicators, orderedLowerPanes, chartType, showTrades, hideDrawings, scaleMode, autoScale, magnetOn, compact, theme]);
 
   const latestBar = hoverBar ?? computed?.bars[computed.bars.length - 1] ?? null;
   const barChange = latestBar ? latestBar.close - latestBar.open : 0;
@@ -570,8 +1005,28 @@ export function AdvanceChartView({
     1
   );
 
+  const handleSelectSymbol = (item: SymbolSearchItem) => {
+    setDisplaySymbol(item.displaySymbol);
+    setSymbol(item.apiSymbol);
+    setLoading(true);
+  };
+
   return (
-    <div ref={wrapperRef} className="space-y-2.5 bg-[#070c18]">
+    <div
+      ref={wrapperRef}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        const target = e.target as HTMLElement;
+        if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT") return;
+        if (showSymbolSearch) return;
+        if (e.key.length === 1 && /^[A-Za-z0-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          setSymbolSearchSeed(e.key.toUpperCase());
+          setShowSymbolSearch(true);
+        }
+      }}
+      className="space-y-2.5 bg-[#070c18] outline-none"
+    >
       {/* Breadcrumb matching screenshot */}
       {!hideBreadcrumb && (
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -600,24 +1055,27 @@ export function AdvanceChartView({
         {/* Top TradingView-style Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1e2a45] bg-[#0e1628] px-2.5 py-1.5 text-[11px]">
           <div className="flex flex-wrap items-center gap-1.5">
-            <Select
-              value={symbol}
-              onChange={(e) => setSymbol(e.target.value)}
-              aria-label="Chart symbol"
-              className="h-7 w-[112px] font-semibold"
+            <button
+              type="button"
+              onClick={() => {
+                setSymbolSearchSeed(displaySymbol);
+                setShowSymbolSearch(true);
+              }}
+              aria-label="Open symbol search"
+              title="Search symbol (or just start typing)"
+              className="inline-flex h-7 items-center gap-1 rounded border border-[#243456] bg-[#0a1222] px-2.5 text-[11px] font-bold text-slate-100 hover:bg-[#141f38] cursor-pointer whitespace-nowrap"
             >
-              {SYMBOLS.map((s) => (
-                <option key={s} value={s} className="bg-[#0e1628]">
-                  {s}-I
-                </option>
-              ))}
-            </Select>
+              {displaySymbol}
+            </button>
 
             <Select
               value={interval}
-              onChange={(e) => setInterval(e.target.value)}
+              onChange={(e) => {
+                setInterval(e.target.value);
+                setLoading(true);
+              }}
               aria-label="Chart interval"
-              className="h-7 w-[64px]"
+              className="h-7 w-[68px] font-medium"
             >
               {INTERVALS.map((iv) => (
                 <option key={iv} value={iv} className="bg-[#0e1628]">
@@ -635,38 +1093,28 @@ export function AdvanceChartView({
               <CandlestickChart className="h-3.5 w-3.5 text-sky-400" />
             </button>
 
-            {/* Indicators popover */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowIndMenu((v) => !v)}
-                className="inline-flex h-7 items-center gap-1 rounded border border-[#243456] bg-[#0a1222] px-2 text-slate-200 hover:bg-[#141f38] cursor-pointer"
-              >
-                <FunctionSquare className="h-3.5 w-3.5 text-amber-400" />
-                <span>Indicators</span>
-              </button>
-              {showIndMenu && (
-                <div className="absolute left-0 top-8 z-40 w-48 rounded-md border border-[#2a3b60] bg-[#0e1628] p-2 shadow-xl space-y-1">
-                  {([
-                    ["vwap", "VWAP"],
-                    ["vwma", "VWMA 20"],
-                    ["supertrend", "SuperTrend (10, 2)"],
-                    ["volume", "Volume (20)"],
-                    ["rsi", "RSI (14)"],
-                  ] as const).map(([key, label]) => (
-                    <label key={key} className="flex items-center justify-between rounded px-2 py-1 text-xs text-slate-200 hover:bg-[#141f38] cursor-pointer">
-                      <span>{label}</span>
-                      <input
-                        type="checkbox"
-                        checked={indicators[key]}
-                        onChange={() => toggleIndicator(key)}
-                        className="accent-sky-500"
-                      />
-                    </label>
-                  ))}
-                </div>
+            {/* Indicators button -> full searchable Indicators Modal */}
+            <button
+              type="button"
+              onClick={() => setShowIndMenu(true)}
+              className="inline-flex h-7 items-center gap-1 rounded border border-[#243456] bg-[#0a1222] px-2 text-slate-200 hover:bg-[#141f38] cursor-pointer"
+            >
+              <FunctionSquare className="h-3.5 w-3.5 text-amber-400" />
+              <span>Indicators</span>
+              {activeExtras.length > 0 && (
+                <span className="ml-0.5 rounded bg-sky-500/20 px-1 text-[9px] font-bold text-sky-400">
+                  +{activeExtras.length}
+                </span>
               )}
-            </div>
+            </button>
+
+            <Link
+              href={compact ? "/oi-charts" : "/advance-chart/multiframe"}
+              title={compact ? "Switch to Single Advance Chart" : "Open Dual Multiframe Chart"}
+              className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#243456] bg-[#0a1222] text-slate-300 hover:bg-[#141f38] hover:text-white"
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+            </Link>
 
             <button
               type="button"
@@ -683,7 +1131,7 @@ export function AdvanceChartView({
 
             <button
               type="button"
-              onClick={() => setAudioAlerts((v) => !v)}
+              onClick={handleToggleAudio}
               className={cn(
                 "inline-flex h-7 items-center gap-1 rounded border px-2 font-medium cursor-pointer",
                 audioAlerts
@@ -711,7 +1159,7 @@ export function AdvanceChartView({
             <button
               type="button"
               onClick={handleUndo}
-              disabled={historyIdx <= 0}
+              disabled={historyIdx <= 0 && drawHistIdx <= 0}
               title="Undo"
               className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#243456] bg-[#0a1222] text-slate-300 disabled:opacity-40 cursor-pointer"
             >
@@ -720,7 +1168,7 @@ export function AdvanceChartView({
             <button
               type="button"
               onClick={handleRedo}
-              disabled={historyIdx >= historyStack.length - 1}
+              disabled={historyIdx >= historyStack.length - 1 && drawHistIdx >= drawHistory.length - 1}
               title="Redo"
               className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#243456] bg-[#0a1222] text-slate-300 disabled:opacity-40 cursor-pointer"
             >
@@ -826,7 +1274,29 @@ export function AdvanceChartView({
               </button>
               <button
                 type="button"
-                title={hideDrawings ? "Show Overlays" : "Hide Overlays"}
+                title="Magnet Mode (Snap crosshair to OHLC)"
+                onClick={() => setMagnetOn((v) => !v)}
+                className={cn(
+                  "flex h-7 w-7 items-center justify-center rounded transition-colors cursor-pointer",
+                  magnetOn ? "bg-sky-500/20 text-sky-400" : "text-slate-400 hover:bg-[#141f38] hover:text-white"
+                )}
+              >
+                <Magnet className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                title={drawLocked ? "Unlock Drawings" : "Lock Drawings"}
+                onClick={() => setDrawLocked((v) => !v)}
+                className={cn(
+                  "flex h-7 w-7 items-center justify-center rounded transition-colors cursor-pointer",
+                  drawLocked ? "bg-amber-500/20 text-amber-400" : "text-slate-400 hover:bg-[#141f38] hover:text-white"
+                )}
+              >
+                <Lock className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                title={hideDrawings ? "Show Drawings & Overlays" : "Hide Drawings & Overlays"}
                 onClick={() => setHideDrawings((v) => !v)}
                 className="flex h-7 w-7 items-center justify-center rounded text-slate-400 hover:bg-[#141f38] hover:text-white cursor-pointer"
               >
@@ -834,8 +1304,9 @@ export function AdvanceChartView({
               </button>
               <button
                 type="button"
-                title="Clear markers & reset view"
+                title="Clear all drawings & reset view"
                 onClick={() => {
+                  commitDrawings([]);
                   setShowTrades(false);
                   handleZoom("reset");
                 }}
@@ -845,15 +1316,15 @@ export function AdvanceChartView({
               </button>
             </div>
 
-            {/* Stacked Multi-Pane Charts */}
-            <div className="relative flex-1 min-w-0 divide-y divide-[#1e2a45]">
+            {/* Stacked Multi-Pane Charts (with drag-resize splitters & drag-reorderable sub-panes) */}
+            <div className="relative flex flex-1 min-w-0 flex-col">
               {/* Price Pane */}
               <div className="relative">
                 {/* Live OHLC + Indicator Overlay Header */}
                 <div className="pointer-events-none absolute left-3 top-2 z-10 space-y-0.5 text-[11px] tabular-nums">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-slate-100">
-                      {data.contract} • {interval.replace("m", "")} • {data.exchange}
+                      {data.contract} • {data.interval === "1d" ? "D" : data.interval.replace("m", "")} • {data.exchange}
                     </span>
                     <span className="h-2 w-2 rounded-full bg-emerald-400" />
                     {latestBar && (
@@ -889,6 +1360,18 @@ export function AdvanceChartView({
                         SuperTrend 10 2 <strong className="font-semibold">{formatNumber(lastSt.value)}</strong>
                       </span>
                     )}
+                    {computed.extraOverlays.map((ov) => {
+                      const mainLine = ov.lines[0];
+                      const lastVal = mainLine?.data[mainLine.data.length - 1]?.value;
+                      return (
+                        <span key={ov.id} className="inline-flex items-center gap-1" style={{ color: mainLine?.color }}>
+                          {ov.shortLabel}{" "}
+                          <strong className="font-semibold">
+                            {lastVal !== undefined ? formatNumber(lastVal) : "-"}
+                          </strong>
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -913,32 +1396,161 @@ export function AdvanceChartView({
                 )}
 
                 <div ref={priceRef} className="w-full" />
+                <button
+                  type="button"
+                  onClick={() => mainChartRef.current?.timeScale().scrollToRealTime()}
+                  title="Jump to latest candle"
+                  aria-label="Jump to latest candle"
+                  className="absolute bottom-3 right-[72px] z-20 flex h-6 w-6 items-center justify-center rounded-full border border-[#2a3b60] bg-[#0e1628]/90 text-xs font-bold text-slate-200 shadow hover:bg-[#141f38] hover:text-white cursor-pointer"
+                >
+                  »
+                </button>
+                <ChartDrawingOverlay
+                  activeTool={activeTool}
+                  locked={drawLocked}
+                  hidden={hideDrawings}
+                  drawings={drawings}
+                  priceMin={Math.min(...computed.bars.map((b) => b.low))}
+                  priceMax={Math.max(...computed.bars.map((b) => b.high))}
+                  onAddDrawing={handleAddDrawing}
+                  onRemoveDrawing={handleRemoveDrawing}
+                />
               </div>
 
-              {/* Volume 20 Pane */}
-              {indicators.volume && (
-                <div className="relative">
-                  <div className="pointer-events-none absolute left-3 top-1.5 z-10 flex items-center gap-2 text-[10px] tabular-nums">
-                    <span className="text-slate-300 font-medium">SmartProfit Volume 20</span>
-                    <span className="text-rose-400">{formatCompact(lastVol)}</span>
-                    <span className="text-slate-200">{formatCompact(lastVolSma)}</span>
-                  </div>
-                  <div ref={volRef} className="w-full" />
-                </div>
-              )}
+              {/* Reorderable Lower Panes with Drag-and-Drop & Resize Splitters */}
+              {orderedLowerPanes.map((paneKey, paneIdx) => {
+                const prevKey = paneIdx === 0 ? "main" : orderedLowerPanes[paneIdx - 1];
+                const isVol = paneKey === "volume";
+                const isRsi = paneKey === "rsi";
+                const oscIdx = computed.extraOscillators.findIndex((o) => o.id === paneKey);
+                const osc = oscIdx >= 0 ? computed.extraOscillators[oscIdx] : null;
+                const canMoveUp = paneIdx > 0;
+                const canMoveDown = paneIdx < orderedLowerPanes.length - 1;
+                const isDropTarget = dragOverPane === paneKey && draggingPane !== paneKey;
 
-              {/* RSI 14 Pane */}
-              {indicators.rsi && (
-                <div className="relative">
-                  <div className="pointer-events-none absolute left-3 top-1.5 z-10 flex items-center gap-2 text-[10px] tabular-nums">
-                    <span className="text-slate-300 font-medium">RSI 14 SMA 14</span>
-                    <span className="text-violet-300 font-semibold">{lastRsi.toFixed(2)}</span>
-                    <Minus className="h-3 w-3 text-slate-600" />
-                    <span className="text-slate-500">Bands: 30 / 70</span>
-                  </div>
-                  <div ref={rsiRef} className="w-full" />
-                </div>
-              )}
+                return (
+                  <React.Fragment key={paneKey}>
+                    {/* Draggable Horizontal Resize Splitter */}
+                    <div
+                      role="separator"
+                      aria-orientation="horizontal"
+                      aria-label={`Resize between ${prevKey} and ${paneKey}`}
+                      title="Drag up/down to resize pane height"
+                      onPointerDown={(e) => startPaneResize(prevKey, paneKey, e)}
+                      className="group relative flex h-1.5 w-full cursor-row-resize items-center justify-center border-y border-[#1e2a45] bg-[#0a1222] hover:bg-sky-500/35 active:bg-sky-500/60 transition-colors select-none touch-none"
+                    >
+                      <span className="h-[2px] w-10 rounded-full bg-slate-600/70 group-hover:bg-sky-400" />
+                    </div>
+
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (dragOverPane !== paneKey) setDragOverPane(paneKey);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (draggingPane) dropLowerPane(draggingPane, paneKey);
+                        setDraggingPane(null);
+                        setDragOverPane(null);
+                      }}
+                      className={cn(
+                        "relative transition-opacity",
+                        draggingPane === paneKey && "opacity-60",
+                        isDropTarget && "ring-2 ring-inset ring-sky-400"
+                      )}
+                    >
+                      {/* Pane Header with Drag Handle + Up/Down + Close (clean transparent background) */}
+                      <div
+                        draggable
+                        onDragStart={() => setDraggingPane(paneKey)}
+                        onDragEnd={() => {
+                          setDraggingPane(null);
+                          setDragOverPane(null);
+                        }}
+                        className="absolute left-2 top-1 z-10 flex items-center gap-1.5 px-1 py-0.5 text-[10px] tabular-nums"
+                      >
+                        <span
+                          className="cursor-grab text-slate-500 hover:text-sky-400 active:cursor-grabbing"
+                          title="Drag to reorder pane"
+                        >
+                          <GripVertical className="h-3 w-3" />
+                        </span>
+                        {isVol && (
+                          <>
+                            <span className="font-medium text-slate-300">SmartProfit Volume 20</span>
+                            <span className="text-rose-400">{formatCompact(lastVol)}</span>
+                            <span className="text-slate-200">{formatCompact(lastVolSma)}</span>
+                          </>
+                        )}
+                        {isRsi && (
+                          <>
+                            <span className="font-medium text-slate-300">RSI 14 SMA 14</span>
+                            <span className="font-semibold text-violet-300">{lastRsi.toFixed(2)}</span>
+                            <Minus className="h-3 w-3 text-slate-600" />
+                            <span className="text-slate-500">Bands: 30 / 70</span>
+                          </>
+                        )}
+                        {osc && (
+                          <>
+                            <span className="font-medium text-slate-300">{osc.shortLabel}</span>
+                            {osc.lines.map((ln) => {
+                              const val = ln.data[ln.data.length - 1]?.value;
+                              return (
+                                <span key={ln.label} className="font-semibold" style={{ color: ln.color }}>
+                                  {ln.label}: {val !== undefined ? val.toFixed(2) : "-"}
+                                </span>
+                              );
+                            })}
+                          </>
+                        )}
+                        <div className="ml-1 flex items-center gap-0.5 border-l border-[#1e2a45] pl-1">
+                          <button
+                            type="button"
+                            disabled={!canMoveUp}
+                            onClick={() => moveLowerPane(paneKey, -1)}
+                            title="Move pane up"
+                            className="rounded p-0.5 text-slate-400 hover:bg-[#141f38] hover:text-white disabled:opacity-30 cursor-pointer"
+                          >
+                            <ArrowUp className="h-2.5 w-2.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canMoveDown}
+                            onClick={() => moveLowerPane(paneKey, 1)}
+                            title="Move pane down"
+                            className="rounded p-0.5 text-slate-400 hover:bg-[#141f38] hover:text-white disabled:opacity-30 cursor-pointer"
+                          >
+                            <ArrowDown className="h-2.5 w-2.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isVol) toggleIndicator("volume");
+                              else if (isRsi) toggleIndicator("rsi");
+                              else if (osc) toggleExtra(osc.id);
+                            }}
+                            title="Hide / remove pane"
+                            className="rounded px-1 text-[10px] text-slate-400 hover:bg-[#141f38] hover:text-rose-400 cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+
+                      {isVol && <div ref={volRef} className="w-full" />}
+                      {isRsi && <div ref={rsiRef} className="w-full" />}
+                      {osc && (
+                        <div
+                          ref={(el) => {
+                            extraPaneRefs.current[oscIdx] = el;
+                          }}
+                          className="w-full"
+                        />
+                      )}
+                    </div>
+                  </React.Fragment>
+                );
+              })}
             </div>
           </div>
         )}
@@ -950,7 +1562,7 @@ export function AdvanceChartView({
               <button
                 key={r}
                 type="button"
-                onClick={() => setRangeKey(r)}
+                onClick={() => handleRangeClick(r)}
                 className={cn(
                   "rounded px-2 py-0.5 font-medium transition-colors cursor-pointer",
                   rangeKey === r
@@ -991,6 +1603,23 @@ export function AdvanceChartView({
           </div>
         </div>
       </div>
+
+      <IndicatorsModal
+        open={showIndMenu}
+        onClose={() => setShowIndMenu(false)}
+        coreState={indicators}
+        activeExtras={activeExtras}
+        onToggleCore={toggleIndicator}
+        onToggleExtra={toggleExtra}
+        onClearExtras={() => setActiveExtras([])}
+      />
+
+      <SymbolSearchModal
+        open={showSymbolSearch}
+        initialQuery={symbolSearchSeed}
+        onClose={() => setShowSymbolSearch(false)}
+        onSelect={handleSelectSymbol}
+      />
     </div>
   );
 }

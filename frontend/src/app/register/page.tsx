@@ -362,10 +362,7 @@ export default function RegisterPage() {
           </Button>
         </form>
 
-        <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
-          <Link href="/" className="hover:text-sky-400">
-            ← Back to Dashboard
-          </Link>
+        <div className="flex items-center justify-center text-xs text-slate-400 pt-1">
           <Link href="/login" className="text-sky-400 hover:underline font-medium">
             Already have an account? Sign in
           </Link>
