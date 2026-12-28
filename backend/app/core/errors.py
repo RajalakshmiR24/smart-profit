@@ -33,13 +33,26 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        safe_details = []
+        first_message = "Please check your input fields and try again."
+        for err in exc.errors():
+            msg = str(err.get("msg", "Invalid value")).replace("Value error, ", "")
+            safe_ctx = {k: str(v) for k, v in (err.get("ctx") or {}).items()}
+            safe_details.append({
+                "loc": list(err.get("loc") or ()),
+                "msg": msg,
+                "type": str(err.get("type", "value_error")),
+                **({"ctx": safe_ctx} if safe_ctx else {}),
+            })
+        if safe_details:
+            first_message = safe_details[0]["msg"]
         return JSONResponse(
             status_code=422,
             content={
                 "error": {
                     "code": "VALIDATION_ERROR",
-                    "message": "Invalid request parameters",
-                    "details": exc.errors(),
+                    "message": first_message,
+                    "details": safe_details,
                 }
             },
         )

@@ -513,6 +513,7 @@ export interface ProviderHealth {
   provider: string;
   is_mock: boolean;
   configured: boolean;
+  client_id_masked?: string;
   status: string;
   is_stale: boolean;
   note?: string;

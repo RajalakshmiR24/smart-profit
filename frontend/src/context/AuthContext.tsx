@@ -21,7 +21,8 @@ interface AuthContextValue {
   token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, fullName: string, password: string) => Promise<void>;
+  register: (email: string, fullName: string, password: string, confirmPassword?: string) => Promise<void>;
+  googleLogin: (credential: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -82,10 +83,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     persistSession(res);
   };
 
-  const register = async (email: string, fullName: string, password: string) => {
+  const register = async (email: string, fullName: string, password: string, confirmPassword?: string) => {
     const res = await apiFetch<AuthResponse>("/auth/register", {
       method: "POST",
-      body: JSON.stringify({ email, full_name: fullName, password }),
+      body: JSON.stringify({
+        email: email.trim().toLowerCase(),
+        full_name: fullName.trim(),
+        password,
+        confirm_password: confirmPassword,
+      }),
+    });
+    persistSession(res);
+  };
+
+  const googleLogin = async (credential: string) => {
+    const res = await apiFetch<AuthResponse>("/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ credential }),
     });
     persistSession(res);
   };
@@ -95,7 +109,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [clearSession]);
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, login, register, googleLogin, logout }}>
       {children}
     </AuthContext.Provider>
   );

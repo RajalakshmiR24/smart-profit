@@ -28,11 +28,11 @@ logger = logging.getLogger(__name__)
 
 async def _market_broadcast_loop() -> None:
     """Periodically broadcast market metadata snapshots to subscribed WebSocket clients."""
-    provider = get_market_data_provider()
-    service = MarketAnalyticsService(provider)
     while True:
         try:
             if ws_manager.active_count > 0:
+                provider = get_market_data_provider()
+                service = MarketAnalyticsService(provider)
                 dash = service.get_dashboard()
                 await ws_manager.broadcast_json({
                     "type": "market_snapshot",
@@ -53,7 +53,7 @@ async def _market_broadcast_loop() -> None:
                 })
         except Exception as exc:
             logger.warning("WebSocket broadcast loop error: %s", exc)
-        await asyncio.sleep(5)
+        await asyncio.sleep(12)
 
 
 @asynccontextmanager

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Database, Moon, Server, ShieldAlert, Sun } from "lucide-react";
+import { CheckCircle2, Database, Eye, EyeOff, Moon, Plug, Server, ShieldAlert, Sun } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -20,6 +20,72 @@ export default function SettingsPage() {
   const [prefs, setPrefs] = useState<UserPreference | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // DhanHQ live connection state
+  const [dhanClientId, setDhanClientId] = useState("");
+  const [dhanToken, setDhanToken] = useState("");
+  const [showToken, setShowToken] = useState(false);
+  const [persistEnv, setPersistEnv] = useState(true);
+  const [dhanBusy, setDhanBusy] = useState(false);
+  const [dhanMsg, setDhanMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handleConnectDhan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDhanBusy(true);
+    setDhanMsg(null);
+    try {
+      const res = await apiFetch<{
+        connected: boolean;
+        provider: string;
+        persisted_to_env: boolean;
+        verification: {
+          client_id_masked: string;
+          token_validity?: string;
+          active_segment?: string;
+          data_plan?: string;
+          available_balance?: number;
+        };
+        health: ProviderHealth;
+      }>("/provider/dhan/connect", {
+        method: "POST",
+        body: JSON.stringify({
+          client_id: dhanClientId.trim(),
+          access_token: dhanToken.trim(),
+          persist_env: persistEnv,
+        }),
+      });
+      setHealth(res.health);
+      setDhanToken("");
+      setDhanMsg({
+        ok: true,
+        text: `Connected to Dhan Live (${res.verification.client_id_masked})${res.verification.token_validity ? ` • Token valid: ${res.verification.token_validity}` : ""}${res.verification.data_plan ? ` • Data Plan: ${res.verification.data_plan}` : ""}${res.persisted_to_env ? " • Saved to backend/.env" : ""}. All charts & Paper Trading now use live DhanHQ quotes.`,
+      });
+    } catch (err) {
+      setDhanMsg({
+        ok: false,
+        text: err instanceof Error ? err.message : "Failed to verify DhanHQ credentials.",
+      });
+    } finally {
+      setDhanBusy(false);
+    }
+  };
+
+  const handleSwitchSample = async () => {
+    setDhanBusy(true);
+    setDhanMsg(null);
+    try {
+      const res = await apiFetch<{ provider: string; health: ProviderHealth }>("/provider/switch", {
+        method: "POST",
+        body: JSON.stringify({ provider: "sample" }),
+      });
+      setHealth(res.health);
+      setDhanMsg({ ok: true, text: "Switched back to SAMPLE_DATASET (simulated development data)." });
+    } catch (err) {
+      setDhanMsg({ ok: false, text: err instanceof Error ? err.message : "Failed to switch provider." });
+    } finally {
+      setDhanBusy(false);
+    }
+  };
 
   useEffect(() => {
     apiFetch<ProviderHealth>("/provider/health")
@@ -87,23 +153,98 @@ export default function SettingsPage() {
         </div>
       </DashboardCard>
 
-      {/* Live Broker / Market Data Setup Guide */}
+      {/* DhanHQ v2 Live Data Connection */}
       <DashboardCard
-        title="Connecting Live Market Data"
-        subtitle="Switch from SAMPLE_DATASET to an authorized broker/vendor API (Zerodha Kite Connect, Upstox, Dhan, Angel One SmartAPI, or Fyers)"
+        title="Dhan Live Data Connection (DhanHQ v2 API)"
+        subtitle="Connect your own Dhan Client ID & Access Token to stream live NSE quotes, Option Chain, OI, and Paper Trading prices"
+        action={
+          health ? (
+            <Badge variant={health.provider === "DHAN_LIVE" ? "bull" : "warn"}>
+              {health.provider === "DHAN_LIVE" ? `DHAN LIVE (${health.client_id_masked || "active"})` : health.provider}
+            </Badge>
+          ) : null
+        }
       >
-        <div className="space-y-2.5 text-xs text-slate-300">
-          <p>
-            Smart Profit never scrapes NSE or represents simulated data as live. To stream real market prices into both analytics and <strong className="text-white">Paper Trading</strong>, configure your authorized API credentials in <code className="rounded bg-[#0a1222] px-1.5 py-0.5 text-sky-300">backend/.env</code> and restart <code className="rounded bg-[#0a1222] px-1.5 py-0.5 text-sky-300">uvicorn</code>:
-          </p>
-          <pre className="overflow-x-auto rounded-md border border-[#1e2a45] bg-[#0a1222] p-3 text-[11px] text-emerald-300 leading-relaxed">{`MARKET_DATA_PROVIDER=external
-EXTERNAL_PROVIDER_BASE_URL=https://api.your-authorized-broker.example/v1
-EXTERNAL_PROVIDER_API_KEY=your_api_key_here
-STALE_DATA_THRESHOLD_SECONDS=180`}</pre>
-          <div className="text-[11px] text-slate-400">
-            See <code className="text-slate-200">backend/app/providers/external_provider.py</code> for the exact JSON adapter contract.
+        <form onSubmit={handleConnectDhan} className="space-y-3">
+          <div className="rounded-md border border-[#1e2a45] bg-[#0a1222] p-3 text-[11px] text-slate-300 space-y-1">
+            <div className="font-semibold text-white">Where to get your Dhan API credentials:</div>
+            <ol className="list-decimal pl-4 space-y-0.5 text-slate-400">
+              <li>Log in to <span className="text-sky-400">web.dhan.co</span> → click your profile picture → <strong className="text-slate-200">DhanHQ Trading APIs</strong>.</li>
+              <li>Copy your <strong className="text-slate-200">Client ID</strong> and click <strong className="text-slate-200">Generate Access Token</strong> (valid for 24 hours).</li>
+              <li>Paste both below and click <strong className="text-slate-200">Test &amp; Connect Dhan Live</strong>. Tokens are verified directly against <code className="text-sky-300">api.dhan.co/v2/profile</code> and never logged or echoed back.</li>
+            </ol>
           </div>
-        </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-slate-300">Dhan Client ID</label>
+              <Input
+                type="text"
+                placeholder="e.g. 1000000123"
+                value={dhanClientId}
+                onChange={(e) => setDhanClientId(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-slate-300">Dhan Access Token (JWT)</label>
+              <div className="relative">
+                <Input
+                  type={showToken ? "text" : "password"}
+                  placeholder="Paste your 24h JWT access token"
+                  value={dhanToken}
+                  onChange={(e) => setDhanToken(e.target.value)}
+                  className="pr-9"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowToken((v) => !v)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                  aria-label="Toggle token visibility"
+                >
+                  {showToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={persistEnv}
+              onChange={(e) => setPersistEnv(e.target.checked)}
+              className="accent-[#22a03c]"
+            />
+            Save credentials to local <code className="text-sky-300">backend/.env</code> (gitignored; persists across server restarts)
+          </label>
+
+          {dhanMsg && (
+            <div
+              className={`rounded-md border px-3 py-2 text-xs ${
+                dhanMsg.ok
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                  : "border-rose-500/40 bg-rose-500/10 text-rose-300"
+              }`}
+            >
+              {dhanMsg.text}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button type="submit" disabled={dhanBusy}>
+              <Plug className="h-3.5 w-3.5" /> {dhanBusy ? "Verifying..." : "Test & Connect Dhan Live"}
+            </Button>
+            {health?.provider !== "SAMPLE_DATASET" && (
+              <Button type="button" variant="outline" disabled={dhanBusy} onClick={handleSwitchSample}>
+                Switch to Sample Data
+              </Button>
+            )}
+            <Link href="/paper-trading">
+              <Button type="button" variant="outline">Open Paper Trading Desk</Button>
+            </Link>
+          </div>
+        </form>
       </DashboardCard>
 
       {/* Market Data Provider Health */}

@@ -1,9 +1,17 @@
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from app.api.deps import get_market_service
-from app.providers.factory import get_market_data_provider
+from app.core.config import get_settings
+from app.providers.dhan_provider import DhanMarketDataProvider
+from app.providers.factory import (
+    get_market_data_provider,
+    persist_dhan_env,
+    set_active_provider,
+    switch_market_data_provider,
+)
 from app.schemas.market import (
     AnalyticsSuiteResponse,
     BigOIMovementResponse,
@@ -22,10 +30,58 @@ from app.services.market_service import MarketAnalyticsService
 router = APIRouter(tags=["Market Analytics"])
 
 
+class DhanConnectRequest(BaseModel):
+    client_id: str = Field(min_length=4, max_length=64)
+    access_token: str = Field(min_length=16, max_length=4096)
+    persist_env: bool = True
+
+
+class ProviderSwitchRequest(BaseModel):
+    provider: Literal["sample", "dhan", "external"]
+
+
 @router.get("/provider/health", tags=["System"])
 def provider_health():
     """Return health, staleness, and disclosure diagnostics for the active market data provider."""
     return get_market_data_provider().health_check()
+
+
+@router.post("/provider/dhan/connect", tags=["System"])
+def connect_dhan_live(req: DhanConnectRequest):
+    """Verify DhanHQ v2 credentials against /v2/profile and activate live market data."""
+    settings = get_settings()
+    candidate = DhanMarketDataProvider(
+        client_id=req.client_id,
+        access_token=req.access_token,
+        base_url=settings.dhan_base_url,
+        timeout_seconds=settings.dhan_timeout_seconds,
+        stale_threshold_seconds=settings.stale_data_threshold_seconds,
+    )
+    verification = candidate.verify_connection()
+    set_active_provider(candidate)
+    if req.persist_env:
+        persist_dhan_env(req.client_id, req.access_token, provider_mode="dhan")
+    return {
+        "connected": True,
+        "provider": candidate.provider_name,
+        "persisted_to_env": req.persist_env,
+        "verification": verification,
+        "health": candidate.health_check(),
+    }
+
+
+@router.post("/provider/switch", tags=["System"])
+def switch_provider(req: ProviderSwitchRequest):
+    """Switch active provider between sample dataset, DhanHQ live, and custom external adapter."""
+    try:
+        active = switch_market_data_provider(req.provider)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "provider": active.provider_name,
+        "is_mock": active.is_mock,
+        "health": active.health_check(),
+    }
 
 
 @router.get("/instruments")

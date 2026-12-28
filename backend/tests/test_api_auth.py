@@ -85,3 +85,74 @@ def test_watchlists_and_settings_crud(client):
 
     wl_del = client.delete(f"/api/v1/watchlists/{wl_id}", headers=headers)
     assert wl_del.status_code == 204
+
+
+def test_register_validation_rules(client):
+    # Weak password rejected
+    r_weak = client.post(
+        "/api/v1/auth/register",
+        json={"email": "weak@smartprofit.io", "full_name": "Valid User", "password": "password"},
+    )
+    assert r_weak.status_code == 422
+
+    # Invalid full name rejected
+    r_name = client.post(
+        "/api/v1/auth/register",
+        json={"email": "badname@smartprofit.io", "full_name": "12345!!!", "password": "StrongPassword@123"},
+    )
+    assert r_name.status_code == 422
+
+    # Mismatched confirm_password rejected
+    r_mis = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "mismatch@smartprofit.io",
+            "full_name": "Valid User",
+            "password": "StrongPassword@123",
+            "confirm_password": "OtherPassword@123",
+        },
+    )
+    assert r_mis.status_code == 422
+
+
+def test_google_auth_signup_and_login_flow(client, monkeypatch):
+    from unittest.mock import MagicMock, patch
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "google_client_id", "test-google-client-id.apps.googleusercontent.com")
+
+    prov = client.get("/api/v1/auth/providers")
+    assert prov.status_code == 200
+    assert prov.json()["google_enabled"] is True
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        "aud": "test-google-client-id.apps.googleusercontent.com",
+        "email": "guser@smartprofit.io",
+        "email_verified": "true",
+        "name": "Google Trader",
+    }
+
+    with patch("httpx.Client.get", return_value=mock_resp):
+        # First call registers
+        r1 = client.post("/api/v1/auth/google", json={"credential": "x" * 64})
+        assert r1.status_code == 200
+        assert r1.json()["user"]["email"] == "guser@smartprofit.io"
+        assert r1.json()["user"]["full_name"] == "Google Trader"
+
+        # Second call logs in existing user
+        r2 = client.post("/api/v1/auth/google", json={"credential": "x" * 64})
+        assert r2.status_code == 200
+        assert r2.json()["user"]["id"] == r1.json()["user"]["id"]
+
+    # Unverified email rejected
+    mock_resp.json.return_value = {
+        "aud": "test-google-client-id.apps.googleusercontent.com",
+        "email": "unverified@smartprofit.io",
+        "email_verified": "false",
+        "name": "Unverified",
+    }
+    with patch("httpx.Client.get", return_value=mock_resp):
+        r3 = client.post("/api/v1/auth/google", json={"credential": "y" * 64})
+        assert r3.status_code == 401
