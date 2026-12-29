@@ -55,7 +55,7 @@ export function ParticipantWiseOiView() {
         setMeta(res.meta);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load participant-wise OI.");
+        if (active) setError(err instanceof Error ? err.message : "Failed to load participant-wise SP.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -68,7 +68,7 @@ export function ParticipantWiseOiView() {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
-        <h1 className="font-semibold text-white">Participant Wise Oi</h1>
+        <h1 className="font-semibold text-white">Participant Wise Sp</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">FII &amp; DII Activity</span>
       </div>
@@ -76,7 +76,7 @@ export function ParticipantWiseOiView() {
       <div className="overflow-hidden rounded-lg border border-[#1e2a45] bg-[#0e1628] shadow-sm">
         <div className="px-4 py-3 text-center border-b border-[#1e2a45]/60">
           <h2 className="text-sm font-semibold text-[#c92a1d]">
-            Participant Wise OI (No. Of Contracts)
+            Participant Wise SP (No. Of Contracts)
           </h2>
         </div>
 

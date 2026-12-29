@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { FuturesOIResponse, FuturesOIRow } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface TileSpec {
   symbol: string;
@@ -180,9 +181,9 @@ function tileBg(pct: number): { bg: string; text: string } {
 export function SectorHeatmapView() {
   const router = useRouter();
   const { setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [indexFilter, setIndexFilter] = useState("nifty50");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [sizeBy, setSizeBy] = useState<"mcap" | "equal" | "chg">("mcap");
   const [hovered, setHovered] = useState<{
     symbol: string;

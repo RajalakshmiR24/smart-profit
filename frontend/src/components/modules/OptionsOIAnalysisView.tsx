@@ -7,10 +7,12 @@ import { useMarket } from "@/context/MarketContext";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Select } from "@/components/ui/select";
+import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DataMeta } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 export interface OptionStrikeAnalysisRow {
   index: number;
@@ -86,17 +88,17 @@ function InterpPill({ label, side }: { label: string; side: "CE" | "PE" }) {
 
 export function OptionsOIAnalysisView() {
   const { setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState("BANKNIFTY");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [expiry, setExpiry] = useState("");
   const [strikePrice, setStrikePrice] = useState<string>("");
   const [interval, setInterval] = useState("5m");
 
   const [query, setQuery] = useState({
-    mode: "live" as "live" | "historical",
+    mode: getDefaultMarketMode(),
     symbol: "BANKNIFTY",
-    date: new Date().toISOString().slice(0, 10),
+    date: getDefaultTradingDate(),
     expiry: "",
     strike: "",
     interval: "5m",
@@ -130,7 +132,7 @@ export function OptionsOIAnalysisView() {
         setPage(1);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load Options OI Analysis.");
+        if (active) setError(err instanceof Error ? err.message : "Failed to load Options SP Analysis.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -157,7 +159,7 @@ export function OptionsOIAnalysisView() {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
-        <h1 className="font-semibold text-white">Oi Analysis</h1>
+        <h1 className="font-semibold text-white">Sp Analysis</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Options Analysis</span>
       </div>
@@ -180,12 +182,7 @@ export function OptionsOIAnalysisView() {
 
           <div className="lg:col-span-2">
             <label className="mb-1.5 block text-[11px] font-medium text-slate-400">Name</label>
-            <Select className="w-full" value={symbol} onChange={(e) => { setSymbol(e.target.value); setStrikePrice(""); }}>
-              <option value="NIFTY" className="bg-[#0e1628]">NIFTY</option>
-              <option value="BANKNIFTY" className="bg-[#0e1628]">BANKNIFTY</option>
-              <option value="FINNIFTY" className="bg-[#0e1628]">FINNIFTY</option>
-              <option value="MIDCPNIFTY" className="bg-[#0e1628]">MIDCPNIFTY</option>
-            </Select>
+            <FuturesNameSelect value={symbol} onChange={(val) => { setSymbol(val); setStrikePrice(""); }} />
           </div>
 
           <div className="lg:col-span-2">
@@ -234,7 +231,7 @@ export function OptionsOIAnalysisView() {
       {loading ? (
         <LoadingSkeleton rows={10} />
       ) : error || !data ? (
-        <ErrorState message={error || "No Options OI Analysis data."} onRetry={() => setQuery((q) => ({ ...q, nonce: Date.now() }))} />
+        <ErrorState message={error || "No Options SP Analysis data."} onRetry={() => setQuery((q) => ({ ...q, nonce: Date.now() }))} />
       ) : (
         <div className="overflow-hidden rounded-lg border border-[#1e2a45] bg-[#0e1628] shadow-sm">
           <div className="overflow-x-auto">
@@ -243,21 +240,21 @@ export function OptionsOIAnalysisView() {
                 <tr className="border-b border-[#1e2a45] bg-[#0a1222] text-[10px] font-semibold text-slate-300">
                   <th className="px-2 py-2.5 text-center w-8">#</th>
                   <th className="px-2 py-2.5 text-left whitespace-nowrap">Time</th>
-                  <th className="px-2 py-2.5 text-right whitespace-nowrap">Call OI</th>
-                  <th className="px-2 py-2.5 text-right whitespace-nowrap">Total OI Chng</th>
+                  <th className="px-2 py-2.5 text-right whitespace-nowrap">Call SP</th>
+                  <th className="px-2 py-2.5 text-right whitespace-nowrap">Total SP Chng</th>
                   <th className="px-2 py-2.5 text-center whitespace-nowrap">Call D. H/L Break</th>
                   <th className="px-2 py-2.5 text-right whitespace-nowrap">Call LTP</th>
                   <th className="px-2 py-2.5 text-right whitespace-nowrap">Call LTP Chng</th>
-                  <th className="px-2 py-2.5 text-right whitespace-nowrap">Call Chng. in OI</th>
-                  <th className="px-2 py-2.5 text-center whitespace-nowrap">Call OI Interpretation</th>
+                  <th className="px-2 py-2.5 text-right whitespace-nowrap">Call Chng. in SP</th>
+                  <th className="px-2 py-2.5 text-center whitespace-nowrap">Call SP Interpretation</th>
                   <th className="px-3 py-2.5 text-center whitespace-nowrap text-sky-400">Strike</th>
-                  <th className="px-2 py-2.5 text-center whitespace-nowrap">Put Oi Interpretation</th>
-                  <th className="px-2 py-2.5 text-right whitespace-nowrap">Put Chng. in OI</th>
+                  <th className="px-2 py-2.5 text-center whitespace-nowrap">Put Sp Interpretation</th>
+                  <th className="px-2 py-2.5 text-right whitespace-nowrap">Put Chng. in SP</th>
                   <th className="px-2 py-2.5 text-right whitespace-nowrap">Put LTP Chng</th>
                   <th className="px-2 py-2.5 text-right whitespace-nowrap">Put LTP</th>
                   <th className="px-2 py-2.5 text-center whitespace-nowrap">Put D. H/L Break</th>
-                  <th className="px-2 py-2.5 text-right whitespace-nowrap">Total OI Chng</th>
-                  <th className="px-2 py-2.5 text-right whitespace-nowrap">Put OI</th>
+                  <th className="px-2 py-2.5 text-right whitespace-nowrap">Total SP Chng</th>
+                  <th className="px-2 py-2.5 text-right whitespace-nowrap">Put SP</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1e2a45]/60">

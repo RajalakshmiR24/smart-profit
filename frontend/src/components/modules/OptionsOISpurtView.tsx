@@ -7,10 +7,12 @@ import { useMarket } from "@/context/MarketContext";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Select } from "@/components/ui/select";
+import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DataMeta } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface SpurtRow {
   strike: number;
@@ -64,10 +66,10 @@ function SpurtQuadrantTable({ title, rows }: { title: string; rows: SpurtRow[] }
               <th className="px-2 py-2 text-right">LTP</th>
               <th className="px-2 py-2 text-right whitespace-nowrap">Prev. Close</th>
               <th className="px-2 py-2 text-right whitespace-nowrap">% Chng. LTP</th>
-              <th className="px-2 py-2 text-right whitespace-nowrap">% Chng. OI</th>
-              <th className="px-2 py-2 text-right whitespace-nowrap">New OI</th>
-              <th className="px-2 py-2 text-right whitespace-nowrap">Old OI</th>
-              <th className="px-2 py-2 text-right whitespace-nowrap">OI Chng.</th>
+              <th className="px-2 py-2 text-right whitespace-nowrap">% Chng. SP</th>
+              <th className="px-2 py-2 text-right whitespace-nowrap">New SP</th>
+              <th className="px-2 py-2 text-right whitespace-nowrap">Old SP</th>
+              <th className="px-2 py-2 text-right whitespace-nowrap">SP Chng.</th>
               <th className="px-2.5 py-2 text-right">Volume</th>
             </tr>
           </thead>
@@ -128,16 +130,16 @@ function SpurtQuadrantTable({ title, rows }: { title: string; rows: SpurtRow[] }
 
 export function OptionsOISpurtView() {
   const { setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState("BANKNIFTY");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [expiry, setExpiry] = useState("");
   const [search, setSearch] = useState("");
 
   const [query, setQuery] = useState({
-    mode: "live" as "live" | "historical",
+    mode: getDefaultMarketMode(),
     symbol: "BANKNIFTY",
-    date: new Date().toISOString().slice(0, 10),
+    date: getDefaultTradingDate(),
     expiry: "",
     search: "",
     nonce: 0,
@@ -165,7 +167,7 @@ export function OptionsOISpurtView() {
         setExpiry((prev) => prev || res.expiry);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load Options OI Spurt.");
+        if (active) setError(err instanceof Error ? err.message : "Failed to load Options SP Spurt.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -184,7 +186,7 @@ export function OptionsOISpurtView() {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
-        <h1 className="font-semibold text-white">Oi Spurt</h1>
+        <h1 className="font-semibold text-white">Sp Spurt</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Options Analysis</span>
       </div>
@@ -207,12 +209,7 @@ export function OptionsOISpurtView() {
 
           <div className="lg:col-span-2">
             <label className="mb-1.5 block text-[11px] font-medium text-slate-400">Select Name</label>
-            <Select className="w-full" value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-              <option value="NIFTY" className="bg-[#0e1628]">NIFTY</option>
-              <option value="BANKNIFTY" className="bg-[#0e1628]">BANKNIFTY</option>
-              <option value="FINNIFTY" className="bg-[#0e1628]">FINNIFTY</option>
-              <option value="MIDCPNIFTY" className="bg-[#0e1628]">MIDCPNIFTY</option>
-            </Select>
+            <FuturesNameSelect value={symbol} onChange={setSymbol} />
           </div>
 
           <div className="lg:col-span-2">
@@ -252,7 +249,7 @@ export function OptionsOISpurtView() {
       {loading ? (
         <LoadingSkeleton rows={10} />
       ) : error || !data ? (
-        <ErrorState message={error || "No Options OI Spurt data."} onRetry={() => setQuery((q) => ({ ...q, nonce: Date.now() }))} />
+        <ErrorState message={error || "No Options SP Spurt data."} onRetry={() => setQuery((q) => ({ ...q, nonce: Date.now() }))} />
       ) : (
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           <SpurtQuadrantTable title="Long Build Up" rows={data.long_build_up} />

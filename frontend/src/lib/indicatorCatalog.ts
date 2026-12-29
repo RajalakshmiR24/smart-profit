@@ -1,7 +1,19 @@
 import type { OHLCVBar, SeriesPoint } from "@/lib/indicators";
 import { calcEMA, calcRSI, calcSMA, calcVWAP, calcVWMA } from "@/lib/indicators";
+import {
+  EXTRA_INDICATORS_CATALOG,
+  computeDhanAndExtendedIndicator,
+} from "@/lib/indicatorCatalogExtras";
 
 export type IndicatorKind = "core" | "overlay" | "oscillator";
+
+export type IndicatorCategory =
+  | "Trend"
+  | "Momentum"
+  | "Volatility"
+  | "Volume"
+  | "Price"
+  | "Dhan Custom";
 
 export interface IndicatorDefinition {
   id: string;
@@ -9,7 +21,9 @@ export interface IndicatorDefinition {
   shortLabel: string;
   kind: IndicatorKind;
   color: string;
-  category: "Trend" | "Momentum" | "Volatility" | "Volume" | "Price";
+  category: IndicatorCategory;
+  source?: "Dhan" | "Standard";
+  keywords?: string;
 }
 
 export interface IndicatorLine {
@@ -30,8 +44,9 @@ export interface ComputedIndicator {
   refLines?: number[];
 }
 
-// Alphabetical catalog matching TradingView / institutional chart terminal script list
+// Alphabetical catalog matching Dhan (tv.dhan.co) standard TradingView + Dhan Custom indicators
 export const INDICATORS_CATALOG: IndicatorDefinition[] = [
+  ...EXTRA_INDICATORS_CATALOG,
   { id: "ad", name: "Accumulation/Distribution", shortLabel: "A/D", kind: "oscillator", color: "#38bdf8", category: "Volume" },
   { id: "asi", name: "Accumulative Swing Index", shortLabel: "ASI", kind: "oscillator", color: "#f59e0b", category: "Momentum" },
   { id: "ad_line", name: "Advance/Decline", shortLabel: "ADR", kind: "oscillator", color: "#10b981", category: "Momentum" },
@@ -788,11 +803,14 @@ export function computeExtraIndicator(id: string, bars: OHLCVBar[]): ComputedInd
       }
       return { id, name: def.name, shortLabel: def.shortLabel, kind: "oscillator", lines: [{ label: "VI+", color: "#22c55e", data: vip }, { label: "VI-", color: "#ef4444", data: vim }], refLines: [1] };
     }
-    default:
+    default: {
+      const extended = computeDhanAndExtendedIndicator(def, bars);
+      if (extended) return extended;
       // Fallback to existing core reference exports if ever called
       if (id === "vwap") return { id, name: def.name, shortLabel: def.shortLabel, kind: "overlay", lines: [{ label: "VWAP", color: def.color, data: calcVWAP(bars) }] };
       if (id === "vwma") return { id, name: def.name, shortLabel: def.shortLabel, kind: "overlay", lines: [{ label: "VWMA 20", color: def.color, data: calcVWMA(bars, 20) }] };
       return null;
+    }
   }
 }
 

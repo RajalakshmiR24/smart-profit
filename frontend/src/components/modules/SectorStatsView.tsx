@@ -30,6 +30,7 @@ import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DashboardSummary, FuturesOIResponse, FuturesOIRow } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface SectorConstituent {
   symbol: string;
@@ -517,7 +518,7 @@ function SectorCard({ bucket }: { bucket: SectorBucket }) {
                     </Link>
                     <Link
                       href={`/futures/oi-chart?symbol=${row.symbol}`}
-                      title="OI Trend"
+                      title="SP Trend"
                       className="text-slate-400 hover:text-emerald-400"
                     >
                       <TrendingUp className="h-3 w-3" />
@@ -564,8 +565,8 @@ function SectorCard({ bucket }: { bucket: SectorBucket }) {
 export function SectorStatsView() {
   const { setMeta, refreshTick } = useMarket();
   const { theme } = useTheme();
-  const [mode, setMode] = useState<"live" | "historical">("live");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [fut, setFut] = useState<FuturesOIResponse | null>(null);
   const [dash, setDash] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);

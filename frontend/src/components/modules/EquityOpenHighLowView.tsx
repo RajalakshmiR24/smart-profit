@@ -16,6 +16,7 @@ import { ErrorState } from "@/components/common/ErrorState";
 import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import type { FuturesOIResponse, FuturesOIRow } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface OHLRow {
   symbol: string;
@@ -94,9 +95,9 @@ function mapToOHL(row: FuturesOIRow, dateSeed: string): OHLRow {
 
 export function EquityOpenHighLowView() {
   const { setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [asset, setAsset] = useState("all");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [searchInput, setSearchInput] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [sortBy, setSortBy] = useState<"symbol" | "ltp">("symbol");

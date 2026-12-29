@@ -66,8 +66,8 @@ export function OIChart({
             formatter={(value: number, name: string) => [formatCompact(value), name]}
           />
           <Legend wrapperStyle={{ fontSize: "11px", color: "#cbd5e1" }} />
-          <Bar dataKey={callKey} name="Call OI" fill="#ef4444" radius={[2, 2, 0, 0]} maxBarSize={22} />
-          <Bar dataKey={putKey} name="Put OI" fill="#10b981" radius={[2, 2, 0, 0]} maxBarSize={22} />
+          <Bar dataKey={callKey} name="Call SP" fill="#ef4444" radius={[2, 2, 0, 0]} maxBarSize={22} />
+          <Bar dataKey={putKey} name="Put SP" fill="#10b981" radius={[2, 2, 0, 0]} maxBarSize={22} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -134,7 +134,7 @@ export function OITrendChart({
             yAxisId="oi"
             type="monotone"
             dataKey="put_oi"
-            name="Put OI"
+            name="Put SP"
             stroke="#10b981"
             fill="#10b981"
             fillOpacity={0.14}
@@ -144,7 +144,7 @@ export function OITrendChart({
             yAxisId="oi"
             type="monotone"
             dataKey="call_oi"
-            name="Call OI"
+            name="Call SP"
             stroke="#ef4444"
             fill="#ef4444"
             fillOpacity={0.14}

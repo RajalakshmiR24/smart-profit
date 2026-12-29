@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMarket } from "@/context/MarketContext";
+import { useTheme } from "@/context/ThemeContext";
 import { SIDEBAR_NAV, type NavGroupItem } from "@/lib/navigation";
 
 const ICON_MAP: Record<NavGroupItem["icon"], React.ComponentType<{ className?: string }>> = {
@@ -50,18 +51,22 @@ const ICON_MAP: Record<NavGroupItem["icon"], React.ComponentType<{ className?: s
 };
 
 export function SmartProfitLogo({ compact = false }: { compact?: boolean }) {
+  const { theme } = useTheme();
+  const iconSrc = theme === "light" ? "/smart-profit-icon-light.png" : "/smart-profit-icon.png";
   return (
     <div className="flex items-center gap-2 min-w-0">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-rose-500 to-orange-500 shadow-sm shadow-rose-500/25">
-        <Activity className="h-4.5 w-4.5 text-white" strokeWidth={2.5} />
-      </div>
+      <img
+        src={iconSrc}
+        alt="Smart Profit"
+        className="h-8 w-8 shrink-0 object-contain"
+      />
       {!compact && (
         <div className="leading-none truncate">
           <div className="text-[15px] font-extrabold tracking-tight text-white">
-            Smart<span className="text-rose-400">Profit</span>
+            Smart<span className="bg-gradient-to-r from-rose-500 to-orange-400 bg-clip-text text-transparent">Profit</span>
           </div>
-          <div className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.14em] text-slate-400">
-            OI Analytics
+          <div className="mt-0.5 text-[8.5px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+            Algo Trading
           </div>
         </div>
       )}

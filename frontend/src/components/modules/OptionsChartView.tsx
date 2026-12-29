@@ -10,10 +10,12 @@ import { useTheme } from "@/context/ThemeContext";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Select } from "@/components/ui/select";
+import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { OptionStrikeAnalysisResponse, OptionStrikeAnalysisRow } from "@/components/modules/OptionsOIAnalysisView";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 function SingleOptionChartCard({
   title,
@@ -205,7 +207,7 @@ function SingleOptionChartCard({
 
       <div className="flex flex-wrap items-center justify-center gap-4 pt-1 text-[11px] text-slate-300">
         <span className="inline-flex items-center gap-1"><span className="h-2.5 w-3 rounded-[2px] bg-[#22a03c]" /> Candles</span>
-        <span className="inline-flex items-center gap-1"><span className="h-0.5 w-3 bg-[#3b82f6]" /> OI</span>
+        <span className="inline-flex items-center gap-1"><span className="h-0.5 w-3 bg-[#3b82f6]" /> SP</span>
         <span className="inline-flex items-center gap-1"><span className="h-0.5 w-3 bg-[#ef4444]" /> VWAP</span>
         <span className="inline-flex items-center gap-1"><span className="h-0.5 w-3 bg-[#65a30d]" /> IV</span>
         <span className="inline-flex items-center gap-1"><span className="h-2.5 w-3 rounded-[2px] bg-[#f59e0b]" /> Volume</span>
@@ -217,18 +219,18 @@ function SingleOptionChartCard({
 export function OptionsChartView() {
   const { setMeta, refreshTick } = useMarket();
   const { theme } = useTheme();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState("BANKNIFTY");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [expiry, setExpiry] = useState("");
   const [strikePrice, setStrikePrice] = useState("");
   const [interval, setInterval] = useState("5m");
   const [showMode, setShowMode] = useState<"both" | "call" | "put">("both");
 
   const [query, setQuery] = useState({
-    mode: "live" as "live" | "historical",
+    mode: getDefaultMarketMode(),
     symbol: "BANKNIFTY",
-    date: new Date().toISOString().slice(0, 10),
+    date: getDefaultTradingDate(),
     expiry: "",
     strike: "",
     interval: "5m",
@@ -301,12 +303,7 @@ export function OptionsChartView() {
 
           <div className="lg:col-span-2">
             <label className="mb-1.5 block text-[11px] font-medium text-slate-400">Name</label>
-            <Select className="w-full" value={symbol} onChange={(e) => { setSymbol(e.target.value); setStrikePrice(""); }}>
-              <option value="NIFTY" className="bg-[#0e1628]">NIFTY</option>
-              <option value="BANKNIFTY" className="bg-[#0e1628]">BANKNIFTY</option>
-              <option value="FINNIFTY" className="bg-[#0e1628]">FINNIFTY</option>
-              <option value="MIDCPNIFTY" className="bg-[#0e1628]">MIDCPNIFTY</option>
-            </Select>
+            <FuturesNameSelect value={symbol} onChange={(val) => { setSymbol(val); setStrikePrice(""); }} />
           </div>
 
           <div className="lg:col-span-2">

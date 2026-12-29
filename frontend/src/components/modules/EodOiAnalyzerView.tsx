@@ -97,7 +97,7 @@ export function EodOiAnalyzerView() {
         setPage(1);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load EOD OI Analyzer.");
+        if (active) setError(err instanceof Error ? err.message : "Failed to load EOD SP Analyzer.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -124,7 +124,7 @@ export function EodOiAnalyzerView() {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
-        <h1 className="font-semibold text-white">EOD Oi Analyzer</h1>
+        <h1 className="font-semibold text-white">EOD Sp Analyzer</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Futures Analysis</span>
       </div>
@@ -159,7 +159,7 @@ export function EodOiAnalyzerView() {
             </label>
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
               <input type="checkbox" checked={showCumulative} onChange={(e) => setShowCumulative(e.target.checked)} className="accent-[#e53924]" />
-              <span>Show Cumulative Oi</span>
+              <span>Show Cumulative Sp</span>
             </label>
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
               <input type="checkbox" checked={showRange} onChange={(e) => setShowRange(e.target.checked)} className="accent-[#e53924]" />
@@ -172,13 +172,13 @@ export function EodOiAnalyzerView() {
       {loading ? (
         <LoadingSkeleton rows={10} />
       ) : error || !data ? (
-        <ErrorState message={error || "No EOD OI data."} onRetry={() => setQuery((q) => ({ ...q, nonce: Date.now() }))} />
+        <ErrorState message={error || "No EOD SP data."} onRetry={() => setQuery((q) => ({ ...q, nonce: Date.now() }))} />
       ) : (
         <>
           {showChart && (
             <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm">
               <div className="mb-2 text-xs font-semibold text-slate-200">
-                {data.symbol} — EOD Total OI vs LTP Trend
+                {data.symbol} — EOD Total SP vs LTP Trend
               </div>
               <div style={{ width: "100%", height: 280 }}>
                 <ResponsiveContainer width="100%" height="100%">
@@ -189,7 +189,7 @@ export function EodOiAnalyzerView() {
                     <YAxis yAxisId="p" orientation="right" domain={["auto", "auto"]} tick={{ fill: "#38bdf8", fontSize: 10 }} width={58} />
                     <Tooltip contentStyle={{ backgroundColor: "#0a1120", border: "1px solid #2a3b60", fontSize: "11px" }} />
                     <Legend wrapperStyle={{ fontSize: "11px" }} />
-                    <Bar yAxisId="oi" dataKey="total_oi" name="Total OI" fill="#2563eb" fillOpacity={0.4} maxBarSize={18} />
+                    <Bar yAxisId="oi" dataKey="total_oi" name="Total SP" fill="#2563eb" fillOpacity={0.4} maxBarSize={18} />
                     <Line yAxisId="p" type="monotone" dataKey="ltp" name="LTP" stroke="#38bdf8" strokeWidth={2} dot={false} />
                   </ComposedChart>
                 </ResponsiveContainer>
@@ -204,9 +204,9 @@ export function EodOiAnalyzerView() {
                   <tr className="border-b border-[#1e2a45] bg-[#0a1222] text-[10.5px] font-semibold text-slate-300">
                     <th className="px-2 py-3 text-center w-9">#</th>
                     <th className="px-2.5 py-3 text-left whitespace-nowrap">Date</th>
-                    <th className="px-2.5 py-3 text-right whitespace-nowrap">Total OI</th>
+                    <th className="px-2.5 py-3 text-right whitespace-nowrap">Total SP</th>
                     {showCumulative && (
-                      <th className="px-2.5 py-3 text-right whitespace-nowrap">Cum. OI Chg</th>
+                      <th className="px-2.5 py-3 text-right whitespace-nowrap">Cum. SP Chg</th>
                     )}
                     <th className="px-2 py-3 text-right whitespace-nowrap">Day Open</th>
                     <th className="px-2 py-3 text-right whitespace-nowrap">Day High</th>
@@ -217,10 +217,10 @@ export function EodOiAnalyzerView() {
                       <th className="px-2.5 py-3 text-right whitespace-nowrap">Day Range</th>
                     )}
                     <th className="px-2 py-3 text-right whitespace-nowrap">LTP Change</th>
-                    <th className="px-2 py-3 text-right whitespace-nowrap">OI Change</th>
+                    <th className="px-2 py-3 text-right whitespace-nowrap">SP Change</th>
                     <th className="px-2 py-3 text-right whitespace-nowrap">% Chng. in LTP</th>
-                    <th className="px-2 py-3 text-right whitespace-nowrap">% Chng. in OI</th>
-                    <th className="px-2.5 py-3 text-center whitespace-nowrap">OI Interpretation</th>
+                    <th className="px-2 py-3 text-right whitespace-nowrap">% Chng. in SP</th>
+                    <th className="px-2.5 py-3 text-center whitespace-nowrap">SP Interpretation</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1e2a45]/60">

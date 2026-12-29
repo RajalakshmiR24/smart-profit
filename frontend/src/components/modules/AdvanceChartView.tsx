@@ -1355,7 +1355,7 @@ export function AdvanceChartView({
             <button
               type="button"
               onClick={() => setShowOiBar((v) => !v)}
-              title="Show Oi Bar (Beta)"
+              title="Show Sp Bar (Beta)"
               className={cn(
                 "inline-flex h-7 shrink-0 items-center rounded font-medium cursor-pointer transition-colors",
                 compact ? "px-1.5" : "px-2",
@@ -1364,7 +1364,7 @@ export function AdvanceChartView({
                   : "text-slate-200 hover:bg-[#141f38]"
               )}
             >
-              {compact ? "OI Bar" : "Show Oi Bar (Beta)"}
+              {compact ? "SP Bar" : "Show Sp Bar (Beta)"}
             </button>
 
             <span className={cn("h-4 w-px shrink-0 bg-[#1e2a45]", compact ? "mx-0.5" : "mx-1")} aria-hidden="true" />
@@ -1612,10 +1612,10 @@ export function AdvanceChartView({
                   })}
                 </div>
 
-                {/* Optional OI Profile Bar Overlay ("Show Oi Bar (Beta)") */}
+                {/* Optional OI Profile Bar Overlay ("Show Sp Bar (Beta)") */}
                 {showOiBar && (
                   <div className="pointer-events-none absolute right-14 top-10 bottom-8 z-10 flex w-36 flex-col justify-between rounded border border-[#243456] bg-[#0a1222]/85 p-2 text-[9px] tabular-nums backdrop-blur-[1px]">
-                    <div className="font-semibold uppercase text-slate-300 text-center">OI Profile (Beta)</div>
+                    <div className="font-semibold uppercase text-slate-300 text-center">SP Profile (Beta)</div>
                     {data.oi_profile.map((row) => (
                       <div key={row.strike} className="space-y-0.5">
                         <div className="flex items-center justify-between text-slate-400">

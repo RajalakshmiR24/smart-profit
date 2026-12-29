@@ -13,6 +13,7 @@ import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import type { FuturesAnalysisResponse } from "@/components/modules/FuturesOIAnalysisView";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 export function FuturesOIChartView() {
   const { setMeta, refreshTick } = useMarket();
@@ -20,17 +21,17 @@ export function FuturesOIChartView() {
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const volContainerRef = useRef<HTMLDivElement | null>(null);
 
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState("BANKNIFTY");
   const [expiryType, setExpiryType] = useState<"current" | "next">("current");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [interval, setInterval] = useState("5m");
 
   const [query, setQuery] = useState({
-    mode: "live" as "live" | "historical",
+    mode: getDefaultMarketMode(),
     symbol: "BANKNIFTY",
     expiryType: "current" as "current" | "next",
-    date: new Date().toISOString().slice(0, 10),
+    date: getDefaultTradingDate(),
     interval: "5m",
     nonce: 0,
   });
@@ -56,7 +57,7 @@ export function FuturesOIChartView() {
         setMeta(res.meta);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load Futures OI Chart.");
+        if (active) setError(err instanceof Error ? err.message : "Failed to load Futures SP Chart.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -160,7 +161,7 @@ export function FuturesOIChartView() {
       color: "#3b82f6",
       lineWidth: 2,
       priceLineVisible: false,
-      title: "OI",
+      title: "SP",
     });
     oiLine.setData(rows.map((r) => ({ time: r.unix_time as Time, value: r.total_oi })));
 
@@ -243,7 +244,7 @@ export function FuturesOIChartView() {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
-        <h1 className="font-semibold text-white">Oi Chart</h1>
+        <h1 className="font-semibold text-white">Sp Chart</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Futures Analysis</span>
       </div>
@@ -310,12 +311,12 @@ export function FuturesOIChartView() {
       {loading ? (
         <LoadingSkeleton rows={8} />
       ) : error || !data ? (
-        <ErrorState message={error || "No futures OI chart data."} onRetry={() => setQuery((q) => ({ ...q, nonce: Date.now() }))} />
+        <ErrorState message={error || "No futures SP chart data."} onRetry={() => setQuery((q) => ({ ...q, nonce: Date.now() }))} />
       ) : (
         <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
             <div className="w-16" />
-            <h2 className="text-sm font-semibold text-rose-300">Futures Oi Vs. Price Analysis</h2>
+            <h2 className="text-sm font-semibold text-rose-300">Futures Sp Vs. Price Analysis</h2>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -356,7 +357,7 @@ export function FuturesOIChartView() {
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-0.5 w-4 bg-[#3b82f6]" />
-              OI
+              SP
             </span>
           </div>
         </div>

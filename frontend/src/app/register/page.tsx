@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { SmartProfitLogo } from "@/components/layout/Sidebar";
+import { useTheme } from "@/context/ThemeContext";
 import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,7 @@ const SPECIAL_RE = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>/?`~]/;
 export default function RegisterPage() {
   const router = useRouter();
   const { register, googleLogin } = useAuth();
+  const { theme } = useTheme();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -136,10 +137,14 @@ export default function RegisterPage() {
     <div className="flex min-h-screen items-center justify-center bg-[#070c18] p-4">
       <div className="w-full max-w-md rounded-xl border border-[#1e2a45] bg-[#0e1628] p-6 shadow-2xl space-y-5">
         <div className="flex flex-col items-center text-center">
-          <SmartProfitLogo />
-          <h1 className="mt-4 text-lg font-bold text-white">Create your Smart Profit account</h1>
+          <img
+            src={theme === "light" ? "/smart-profit-logo-light.png" : "/smart-profit-logo.png"}
+            alt="Smart Profit Algo Trading"
+            className="h-24 w-auto object-contain"
+          />
+          <h1 className="mt-3 text-lg font-bold text-white">Create your Smart Profit account</h1>
           <p className="mt-1 text-xs text-slate-400">
-            Save custom watchlists, paper portfolios, and live OI alert preferences
+            Save custom watchlists, paper portfolios, and live SP alert preferences
           </p>
         </div>
 

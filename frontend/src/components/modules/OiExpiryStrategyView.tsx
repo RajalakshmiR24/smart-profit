@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { OptionChainResponse } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface ExpiryDayRow {
   idx: number;
@@ -106,9 +107,9 @@ function StrikeExpiryCard({ title, rows }: { title: string; rows: ExpiryDayRow[]
               <th className="px-1.5 py-2 text-right">Close</th>
               <th className="px-1.5 py-2 text-right">Volume</th>
               <th className="px-1.5 py-2 text-right">% Chg Close</th>
-              <th className="px-1.5 py-2 text-right">% Chg OI</th>
-              <th className="px-1.5 py-2 text-right">OI</th>
-              <th className="px-2 py-2 text-center">OI Interpretation</th>
+              <th className="px-1.5 py-2 text-right">% Chg SP</th>
+              <th className="px-1.5 py-2 text-right">SP</th>
+              <th className="px-2 py-2 text-center">SP Interpretation</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#1e2a45]/60">
@@ -150,9 +151,9 @@ function StrikeExpiryCard({ title, rows }: { title: string; rows: ExpiryDayRow[]
 
 export function OiExpiryStrategyView() {
   const { instruments, setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState("BANKNIFTY");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [expiry, setExpiry] = useState("");
   const [pairCount, setPairCount] = useState(2);
   const [showPicker, setShowPicker] = useState(false);
@@ -173,7 +174,7 @@ export function OiExpiryStrategyView() {
         setExpiry((prev) => prev || res.expiry);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load OI Expiry Strategy.");
+        if (active) setError(err instanceof Error ? err.message : "Failed to load SP Expiry Strategy.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -194,7 +195,7 @@ export function OiExpiryStrategyView() {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
-        <h1 className="font-semibold text-white">Oi Expiry Strategy</h1>
+        <h1 className="font-semibold text-white">Sp Expiry Strategy</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Options Analysis</span>
       </div>

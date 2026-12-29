@@ -83,7 +83,8 @@ def test_option_chain_stats_charts_premium_historical_analytics(client):
     cd_body = cd.json()
     assert cd_body["symbol"] == "BANKNIFTY"
     assert cd_body["meta"]["is_mock"] is True
-    assert len(cd_body["rows"]) == 32
+    assert len(cd_body["rows"]) == 125
+    assert cd_body["rows"][0]["date_time"] == "15:27-15:30"
     assert cd_body["rows"][0]["trend"] in {"Ext. Bullish", "Bullish", "Neutral", "Bearish", "Ext. Bearish"}
     assert cd_body["rows"][0]["dow_jones"] in {"UP", "DOWN", "NEUTRAL"}
 

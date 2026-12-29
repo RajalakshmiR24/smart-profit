@@ -310,5 +310,8 @@ class ConnectingDotsResponse(BaseModel):
     total_rows: int
     rows: list[ConnectingDotsRow]
     summary: dict[str, Any]
+    min_date: Optional[str] = None
+    max_date: Optional[str] = None
+    available_dates: list[str] = []
     meta: DataMeta
 

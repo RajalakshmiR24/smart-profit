@@ -2,8 +2,18 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Search, X } from "lucide-react";
-import { INDICATORS_CATALOG } from "@/lib/indicatorCatalog";
+import { INDICATORS_CATALOG, type IndicatorCategory } from "@/lib/indicatorCatalog";
 import { cn } from "@/lib/utils";
+
+const FILTER_TABS: Array<"All" | IndicatorCategory> = [
+  "All",
+  "Dhan Custom",
+  "Trend",
+  "Momentum",
+  "Volatility",
+  "Volume",
+  "Price",
+];
 
 interface IndicatorsModalProps {
   open: boolean;
@@ -31,6 +41,7 @@ export function IndicatorsModal({
   onClearExtras,
 }: IndicatorsModalProps) {
   const [query, setQuery] = useState("");
+  const [activeCategory, setActiveCategory] = useState<"All" | IndicatorCategory>("All");
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -48,15 +59,18 @@ export function IndicatorsModal({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const sorted = [...INDICATORS_CATALOG].sort((a, b) => a.name.localeCompare(b.name));
+    const sorted = [...INDICATORS_CATALOG]
+      .filter((item) => activeCategory === "All" || item.category === activeCategory)
+      .sort((a, b) => a.name.localeCompare(b.name));
     if (!q) return sorted;
     return sorted.filter(
       (item) =>
         item.name.toLowerCase().includes(q) ||
         item.shortLabel.toLowerCase().includes(q) ||
-        item.category.toLowerCase().includes(q)
+        item.category.toLowerCase().includes(q) ||
+        (item.keywords?.toLowerCase().includes(q) ?? false)
     );
-  }, [query]);
+  }, [query, activeCategory]);
 
   if (!open) return null;
 
@@ -88,7 +102,7 @@ export function IndicatorsModal({
       aria-modal="true"
       aria-label="Indicators"
     >
-      <div className="flex w-full max-w-[380px] max-h-[82vh] flex-col overflow-hidden rounded-lg border border-[#2a3b60] bg-[#0e1628] shadow-2xl">
+      <div className="flex w-full max-w-[440px] max-h-[82vh] flex-col overflow-hidden rounded-lg border border-[#2a3b60] bg-[#0e1628] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#1e2a45] px-4 py-3">
           <div className="flex items-center gap-2">
@@ -118,8 +132,8 @@ export function IndicatorsModal({
           </div>
         </div>
 
-        {/* Search */}
-        <div className="border-b border-[#1e2a45] px-4 py-2.5">
+        {/* Search & Category Pills */}
+        <div className="border-b border-[#1e2a45] px-4 py-2.5 space-y-2">
           <div className="relative flex items-center">
             <Search className="pointer-events-none absolute left-2.5 h-4 w-4 text-slate-400" />
             <input
@@ -127,7 +141,7 @@ export function IndicatorsModal({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search"
+              placeholder="Search Dhan & TradingView indicators..."
               className="h-8 w-full rounded bg-[#0a1222] pl-8 pr-7 text-xs text-slate-100 placeholder:text-slate-500 border border-[#1e2a45] focus:border-sky-500 focus:outline-none"
             />
             {query && (
@@ -140,6 +154,28 @@ export function IndicatorsModal({
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
+          </div>
+          <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+            {FILTER_TABS.map((tab) => {
+              const selected = activeCategory === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveCategory(tab)}
+                  className={cn(
+                    "shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-medium transition-colors cursor-pointer",
+                    selected
+                      ? tab === "Dhan Custom"
+                        ? "bg-amber-500 text-white"
+                        : "bg-sky-500 text-white"
+                      : "bg-[#141f38] text-slate-300 hover:bg-[#1e2a45]"
+                  )}
+                >
+                  {tab}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -176,6 +212,11 @@ export function IndicatorsModal({
                       style={{ backgroundColor: item.color }}
                     />
                     <span className="truncate">{item.name}</span>
+                    {item.source === "Dhan" && (
+                      <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-500">
+                        Dhan
+                      </span>
+                    )}
                   </span>
                   <span className="flex shrink-0 items-center gap-2">
                     <span className="text-[10px] uppercase tracking-wide text-slate-500">

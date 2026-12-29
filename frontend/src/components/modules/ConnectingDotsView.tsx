@@ -8,8 +8,10 @@ import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import { cn } from "@/lib/utils";
 import type { ConnectingDotsResponse, ConnectingDotsRow, SignalDirection } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 const SIGNAL_COLUMNS: Array<{
   key: keyof Pick<
@@ -32,8 +34,8 @@ const SIGNAL_COLUMNS: Array<{
   { key: "vix", label: "Vix" },
   { key: "volume", label: "Volume" },
   { key: "active_strike_iv", label: "Active Strike IV" },
-  { key: "active_strike_oi", label: "Active Strike OI" },
-  { key: "oi_inter", label: "OI Inter." },
+  { key: "active_strike_oi", label: "Active Strike SP" },
+  { key: "oi_inter", label: "SP Inter." },
   { key: "vwap", label: "VWAP" },
   { key: "supertrend", label: "Supertrend" },
   { key: "rsi", label: "RSI" },
@@ -121,16 +123,16 @@ export function ConnectingDotsView() {
   const { setMeta, refreshTick } = useMarket();
 
   // Draft controls (applied on "Go" click, matching the reference workflow)
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState<string>("BANKNIFTY");
-  const [selectedDate, setSelectedDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState<string>(getDefaultTradingDate);
   const [interval, setInterval] = useState<string>("5m");
 
   // Active committed query
   const [query, setQuery] = useState({
-    mode: "live" as "live" | "historical",
+    mode: getDefaultMarketMode(),
     symbol: "BANKNIFTY",
-    date: new Date().toISOString().slice(0, 10),
+    date: getDefaultTradingDate(),
     interval: "5m",
     nonce: 0,
   });
@@ -155,6 +157,9 @@ export function ConnectingDotsView() {
         setError(null);
         setData(res);
         setMeta(res.meta);
+        if (res.selected_date && res.selected_date !== query.date && query.mode === "historical") {
+          setSelectedDate(res.selected_date);
+        }
         setPage(1);
       })
       .catch((err) => {
@@ -180,6 +185,25 @@ export function ConnectingDotsView() {
     });
   };
 
+  const applyFilter = (next: Partial<{ mode: "live" | "historical"; symbol: string; date: string; interval: string }>) => {
+    const updatedMode = next.mode ?? mode;
+    const updatedSymbol = next.symbol ?? symbol;
+    const updatedDate = next.date ?? selectedDate;
+    const updatedInterval = next.interval ?? interval;
+    setMode(updatedMode);
+    setSymbol(updatedSymbol);
+    setSelectedDate(updatedDate);
+    setInterval(updatedInterval);
+    setLoading(true);
+    setQuery({
+      mode: updatedMode,
+      symbol: updatedSymbol,
+      date: updatedDate,
+      interval: updatedInterval,
+      nonce: Date.now(),
+    });
+  };
+
   const rows = data?.rows ?? [];
   const totalRows = rows.length;
   const totalPages = Math.max(1, Math.ceil(totalRows / rowsPerPage));
@@ -199,6 +223,9 @@ export function ConnectingDotsView() {
         </div>
         {data && (
           <div className="flex flex-wrap items-center gap-2 text-[11px] tabular-nums">
+            <span className="rounded border border-[#1e2a45] bg-[#0a1222] px-1.5 py-0.5 text-[10.5px] font-medium text-slate-300">
+              {data.selected_date.split("-").reverse().join("-")}
+            </span>
             <span className="text-slate-400">
               Latest: <strong className="text-white">{data.summary.latest_trend}</strong>
             </span>
@@ -226,7 +253,7 @@ export function ConnectingDotsView() {
                   name="cd-mode"
                   value="live"
                   checked={mode === "live"}
-                  onChange={() => setMode("live")}
+                  onChange={() => applyFilter({ mode: "live" })}
                   className="accent-[#e53924]"
                 />
                 <span>Live data</span>
@@ -237,7 +264,7 @@ export function ConnectingDotsView() {
                   name="cd-mode"
                   value="historical"
                   checked={mode === "historical"}
-                  onChange={() => setMode("historical")}
+                  onChange={() => applyFilter({ mode: "historical" })}
                   className="accent-[#e53924]"
                 />
                 <span>Historical</span>
@@ -250,17 +277,7 @@ export function ConnectingDotsView() {
             <label htmlFor="cd-symbol" className="mb-1.5 block text-[11px] font-medium text-slate-400">
               Name
             </label>
-            <Select
-              id="cd-symbol"
-              className="w-full"
-              value={symbol}
-              onChange={(e) => setSymbol(e.target.value)}
-            >
-              <option value="NIFTY" className="bg-[#0e1628]">NIFTY</option>
-              <option value="BANKNIFTY" className="bg-[#0e1628]">BANKNIFTY</option>
-              <option value="FINNIFTY" className="bg-[#0e1628]">FINNIFTY</option>
-              <option value="MIDCPNIFTY" className="bg-[#0e1628]">MIDCPNIFTY</option>
-            </Select>
+            <FuturesNameSelect id="cd-symbol" value={symbol} onChange={(val) => applyFilter({ symbol: val })} />
           </div>
 
           {/* Date picker */}
@@ -272,8 +289,20 @@ export function ConnectingDotsView() {
               id="cd-date"
               type="date"
               value={selectedDate}
+              min={data?.min_date || undefined}
+              max={data?.max_date || getDefaultTradingDate()}
               disabled={mode === "live"}
-              onChange={(e) => setSelectedDate(e.target.value)}
+              onChange={(e) => {
+                const nextDate = e.target.value;
+                if (!nextDate) return;
+                const minD = data?.min_date;
+                const maxD = data?.max_date || getDefaultTradingDate();
+                if ((minD && nextDate < minD) || nextDate > maxD) return;
+                setSelectedDate(nextDate);
+                if (/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+                  applyFilter({ mode: "historical", date: nextDate });
+                }
+              }}
               className="w-full"
             />
           </div>
@@ -287,7 +316,7 @@ export function ConnectingDotsView() {
               id="cd-interval"
               className="w-full"
               value={interval}
-              onChange={(e) => setInterval(e.target.value)}
+              onChange={(e) => applyFilter({ interval: e.target.value })}
             >
               {INTERVAL_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value} className="bg-[#0e1628]">

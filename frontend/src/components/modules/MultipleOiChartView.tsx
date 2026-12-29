@@ -17,17 +17,19 @@ import { useMarket } from "@/context/MarketContext";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Select } from "@/components/ui/select";
+import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import { Input } from "@/components/ui/input";
 import { formatCompact, formatNumber } from "@/lib/format";
 import type { OptionChainResponse } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 const COLORS = ["#22a03c", "#e53924", "#0284c7", "#f59e0b", "#a855f7", "#14b8a6"];
 
 export function MultipleOiChartView() {
   const { instruments, setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState("BANKNIFTY");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [expiry, setExpiry] = useState("");
   const [spotPrice, setSpotPrice] = useState<number>(0);
   const [availableStrikes, setAvailableStrikes] = useState<number[]>([]);
@@ -82,7 +84,7 @@ export function MultipleOiChartView() {
         });
         setSeriesRows(merged);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load Multiple OI Chart.");
+        setError(err instanceof Error ? err.message : "Failed to load Multiple SP Chart.");
       } finally {
         setLoading(false);
       }
@@ -142,7 +144,7 @@ export function MultipleOiChartView() {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
-        <h1 className="font-semibold text-white">Multiple Oi Chart</h1>
+        <h1 className="font-semibold text-white">Multiple Sp Chart</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Options Analysis</span>
       </div>
@@ -177,19 +179,13 @@ export function MultipleOiChartView() {
 
           <div className="lg:col-span-2">
             <label className="mb-1.5 block text-[11px] font-medium text-slate-400">Select Name</label>
-            <Select
-              className="w-full"
+            <FuturesNameSelect
               value={symbol}
-              onChange={(e) => {
-                setSymbol(e.target.value);
+              onChange={(val) => {
+                setSymbol(val);
                 setSelectedStrikes([]);
               }}
-            >
-              <option value="NIFTY" className="bg-[#0e1628]">NIFTY</option>
-              <option value="BANKNIFTY" className="bg-[#0e1628]">BANKNIFTY</option>
-              <option value="FINNIFTY" className="bg-[#0e1628]">FINNIFTY</option>
-              <option value="MIDCPNIFTY" className="bg-[#0e1628]">MIDCPNIFTY</option>
-            </Select>
+            />
           </div>
 
           <div className="lg:col-span-2">
@@ -262,7 +258,7 @@ export function MultipleOiChartView() {
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] tabular-nums">
         <span className="text-slate-400">
           Comparing Strikes: <strong className="text-white">{selectedStrikes.join(", ") || "None"}</strong>{" "}
-          <span className="text-slate-500">(Solid = Call OI • Dashed = Put OI)</span>
+          <span className="text-slate-500">(Solid = Call SP • Dashed = Put SP)</span>
         </span>
         {spotPrice > 0 && (
           <span className="text-slate-400">
@@ -281,7 +277,7 @@ export function MultipleOiChartView() {
         />
       ) : (
         <div className="relative rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm min-h-[420px] flex flex-col">
-          <h2 className="mb-3 text-center text-sm font-semibold text-rose-400">Individual OI</h2>
+          <h2 className="mb-3 text-center text-sm font-semibold text-rose-400">Individual SP</h2>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center opacity-10 select-none">
             <span className="text-2xl font-extrabold text-slate-400">Smart Profit</span>
             <span className="text-xs font-semibold text-slate-400">{symbol}</span>

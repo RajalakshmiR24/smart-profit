@@ -16,23 +16,25 @@ import { useMarket } from "@/context/MarketContext";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Select } from "@/components/ui/select";
+import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import { Input } from "@/components/ui/input";
 import { formatCompact, formatNumber } from "@/lib/format";
 import type { OptionStrikeAnalysisResponse } from "@/components/modules/OptionsOIAnalysisView";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 export function OptionsOIChartView() {
   const { setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState("BANKNIFTY");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [expiry, setExpiry] = useState("");
   const [strikePrice, setStrikePrice] = useState<string>("");
   const [interval, setInterval] = useState("5m");
 
   const [query, setQuery] = useState({
-    mode: "live" as "live" | "historical",
+    mode: getDefaultMarketMode(),
     symbol: "BANKNIFTY",
-    date: new Date().toISOString().slice(0, 10),
+    date: getDefaultTradingDate(),
     expiry: "",
     strike: "",
     interval: "5m",
@@ -63,7 +65,7 @@ export function OptionsOIChartView() {
         setStrikePrice((prev) => prev || String(res.strike_price));
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load Options OI Chart.");
+        if (active) setError(err instanceof Error ? err.message : "Failed to load Options SP Chart.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -82,7 +84,7 @@ export function OptionsOIChartView() {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
-        <h1 className="font-semibold text-white">Oi Chart</h1>
+        <h1 className="font-semibold text-white">Sp Chart</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Options Analysis</span>
       </div>
@@ -105,12 +107,7 @@ export function OptionsOIChartView() {
 
           <div className="lg:col-span-2">
             <label className="mb-1.5 block text-[11px] font-medium text-slate-400">Name</label>
-            <Select className="w-full" value={symbol} onChange={(e) => { setSymbol(e.target.value); setStrikePrice(""); }}>
-              <option value="NIFTY" className="bg-[#0e1628]">NIFTY</option>
-              <option value="BANKNIFTY" className="bg-[#0e1628]">BANKNIFTY</option>
-              <option value="FINNIFTY" className="bg-[#0e1628]">FINNIFTY</option>
-              <option value="MIDCPNIFTY" className="bg-[#0e1628]">MIDCPNIFTY</option>
-            </Select>
+            <FuturesNameSelect value={symbol} onChange={(val) => { setSymbol(val); setStrikePrice(""); }} />
           </div>
 
           <div className="lg:col-span-2">
@@ -159,12 +156,12 @@ export function OptionsOIChartView() {
       {loading ? (
         <LoadingSkeleton rows={9} />
       ) : error || !data ? (
-        <ErrorState message={error || "No Options OI Chart data."} onRetry={() => setQuery((q) => ({ ...q, nonce: Date.now() }))} />
+        <ErrorState message={error || "No Options SP Chart data."} onRetry={() => setQuery((q) => ({ ...q, nonce: Date.now() }))} />
       ) : (
         <div className="space-y-2">
           {/* Top Full-Width Call vs Put OI Analysis */}
           <div className="relative rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm">
-            <h2 className="mb-3 text-center text-sm font-semibold text-rose-400">Call Vs. Put Oi Analysis</h2>
+            <h2 className="mb-3 text-center text-sm font-semibold text-rose-400">Call Vs. Put Sp Analysis</h2>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center opacity-15 select-none">
               <div className="text-2xl font-extrabold text-slate-400">Smart Profit</div>
               <div className="text-xs font-semibold text-slate-400">{data.symbol} {data.strike_price}</div>
@@ -177,8 +174,8 @@ export function OptionsOIChartView() {
                   <YAxis tickFormatter={(v) => formatCompact(Number(v))} tick={{ fill: "#8b9bb8", fontSize: 10 }} width={60} />
                   <Tooltip contentStyle={{ backgroundColor: "#0a1120", border: "1px solid #2a3b60", fontSize: "11px" }} />
                   <Legend wrapperStyle={{ fontSize: "11px" }} />
-                  <Line type="monotone" dataKey="call_oi" name="Call OI" stroke="#22a03c" strokeWidth={2} dot={{ r: 2 }} />
-                  <Line type="monotone" dataKey="put_oi" name="Put OI" stroke="#c92a2a" strokeWidth={2} dot={{ r: 2 }} />
+                  <Line type="monotone" dataKey="call_oi" name="Call SP" stroke="#22a03c" strokeWidth={2} dot={{ r: 2 }} />
+                  <Line type="monotone" dataKey="put_oi" name="Put SP" stroke="#c92a2a" strokeWidth={2} dot={{ r: 2 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -187,7 +184,7 @@ export function OptionsOIChartView() {
           {/* Bottom 2 Dual-Axis Charts: Call Oi Analysis | Put Oi Analysis */}
           <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
             <div className="relative rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm">
-              <h3 className="mb-3 text-center text-sm font-semibold text-rose-400">Call Oi Analysis</h3>
+              <h3 className="mb-3 text-center text-sm font-semibold text-rose-400">Call Sp Analysis</h3>
               <div style={{ width: "100%", height: 260 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={data.chart_series}>
@@ -197,7 +194,7 @@ export function OptionsOIChartView() {
                     <YAxis yAxisId="ltp" orientation="right" tickFormatter={(v) => formatNumber(Number(v), 0)} tick={{ fill: "#f59e0b", fontSize: 10 }} width={46} />
                     <Tooltip contentStyle={{ backgroundColor: "#0a1120", border: "1px solid #2a3b60", fontSize: "11px" }} />
                     <Legend wrapperStyle={{ fontSize: "11px" }} />
-                    <Line yAxisId="oi" type="monotone" dataKey="call_oi" name="Call OI" stroke="#22a03c" strokeWidth={2} dot={{ r: 1.5 }} />
+                    <Line yAxisId="oi" type="monotone" dataKey="call_oi" name="Call SP" stroke="#22a03c" strokeWidth={2} dot={{ r: 1.5 }} />
                     <Line yAxisId="ltp" type="monotone" dataKey="call_ltp" name="Call LTP" stroke="#f59e0b" strokeWidth={2} dot={{ r: 1.5 }} />
                   </LineChart>
                 </ResponsiveContainer>
@@ -205,7 +202,7 @@ export function OptionsOIChartView() {
             </div>
 
             <div className="relative rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm">
-              <h3 className="mb-3 text-center text-sm font-semibold text-rose-400">Put Oi Analysis</h3>
+              <h3 className="mb-3 text-center text-sm font-semibold text-rose-400">Put Sp Analysis</h3>
               <div style={{ width: "100%", height: 260 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={data.chart_series}>
@@ -215,7 +212,7 @@ export function OptionsOIChartView() {
                     <YAxis yAxisId="ltp" orientation="right" tickFormatter={(v) => formatNumber(Number(v), 0)} tick={{ fill: "#f59e0b", fontSize: 10 }} width={46} />
                     <Tooltip contentStyle={{ backgroundColor: "#0a1120", border: "1px solid #2a3b60", fontSize: "11px" }} />
                     <Legend wrapperStyle={{ fontSize: "11px" }} />
-                    <Line yAxisId="oi" type="monotone" dataKey="put_oi" name="Put OI" stroke="#c92a2a" strokeWidth={2} dot={{ r: 1.5 }} />
+                    <Line yAxisId="oi" type="monotone" dataKey="put_oi" name="Put SP" stroke="#c92a2a" strokeWidth={2} dot={{ r: 1.5 }} />
                     <Line yAxisId="ltp" type="monotone" dataKey="put_ltp" name="Put LTP" stroke="#f59e0b" strokeWidth={2} dot={{ r: 1.5 }} />
                   </LineChart>
                 </ResponsiveContainer>

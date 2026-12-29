@@ -566,6 +566,9 @@ export interface ConnectingDotsResponse {
     ext_bearish: number;
     latest_trend: string;
   };
+  min_date?: string | null;
+  max_date?: string | null;
+  available_dates?: string[];
   meta: DataMeta;
 }
 

@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DataMeta } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface PreOpenRow {
   name: string;
@@ -142,14 +143,14 @@ function MiniPreOpenTable({
 
 export function FuturesPreOpenView() {
   const { setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [expiryType, setExpiryType] = useState<"current" | "next">("current");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState({
-    mode: "live" as "live" | "historical",
+    mode: getDefaultMarketMode(),
     expiryType: "current" as "current" | "next",
-    date: new Date().toISOString().slice(0, 10),
+    date: getDefaultTradingDate(),
     search: "",
     nonce: 0,
   });

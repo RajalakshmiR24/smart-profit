@@ -87,7 +87,7 @@ export default function DashboardPage() {
             href="/trending-oi"
             className="inline-flex items-center gap-1 rounded-md border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-medium text-sky-300 hover:bg-sky-500/20"
           >
-            Open Trending OI <ArrowRight className="h-3 w-3" />
+            Open Trending SP <ArrowRight className="h-3 w-3" />
           </Link>
           <Link
             href="/option-chain"
@@ -137,11 +137,11 @@ export default function DashboardPage() {
                   <div className="font-semibold text-slate-200 tabular-nums">{idx.pcr.toFixed(2)}</div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Call OI</div>
+                  <div className="text-slate-500">Call SP</div>
                   <div className="font-semibold text-rose-300 tabular-nums">{formatCompact(idx.total_call_oi)}</div>
                 </div>
                 <div className="text-right">
-                  <div className="text-slate-500">Put OI</div>
+                  <div className="text-slate-500">Put SP</div>
                   <div className="font-semibold text-emerald-300 tabular-nums">{formatCompact(idx.total_put_oi)}</div>
                 </div>
               </div>
@@ -153,7 +153,7 @@ export default function DashboardPage() {
       {/* Main Chart + Sentiment & VIX */}
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
         <DashboardCard
-          title="NIFTY Intraday Call vs Put OI & Spot"
+          title="NIFTY Intraday Call vs Put SP & Spot"
           subtitle="Tracks simultaneous spot movement against Call/Put open interest shifts"
           className="xl:col-span-2"
         >
@@ -268,7 +268,7 @@ export default function DashboardPage() {
                   <th className="px-3 py-2 text-left">Symbol</th>
                   <th className="px-3 py-2 text-right">LTP</th>
                   <th className="px-3 py-2 text-right">Chg %</th>
-                  <th className="px-3 py-2 text-right">OI Chg %</th>
+                  <th className="px-3 py-2 text-right">SP Chg %</th>
                   <th className="px-3 py-2 text-right">Build-up</th>
                 </tr>
               </thead>
@@ -303,7 +303,7 @@ export default function DashboardPage() {
                   <th className="px-3 py-2 text-left">Symbol</th>
                   <th className="px-3 py-2 text-right">LTP</th>
                   <th className="px-3 py-2 text-right">Chg %</th>
-                  <th className="px-3 py-2 text-right">OI Chg %</th>
+                  <th className="px-3 py-2 text-right">SP Chg %</th>
                   <th className="px-3 py-2 text-right">Build-up</th>
                 </tr>
               </thead>

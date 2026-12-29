@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DashboardSummary, FuturesOIResponse } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface ContribItem {
   symbol: string;
@@ -156,9 +157,9 @@ function ContribTable({
 export function IndexContributionView() {
   const { setMeta, refreshTick } = useMarket();
   const { theme } = useTheme();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [indexSym, setIndexSym] = useState("NIFTY");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [searchInput, setSearchInput] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [showGraph, setShowGraph] = useState(false);

@@ -19,12 +19,13 @@ import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { formatCompact } from "@/lib/format";
 import type { TrendingOIResponse } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 export function ActiveStrikesOiView() {
   const { setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState("BANKNIFTY");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [interval, setInterval] = useState("5m");
   const [query, setQuery] = useState({ symbol: "BANKNIFTY", interval: "5m", nonce: 0 });
   const [data, setData] = useState<TrendingOIResponse | null>(null);
@@ -41,7 +42,7 @@ export function ActiveStrikesOiView() {
         setMeta(res.meta);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load Active Strike OI.");
+        if (active) setError(err instanceof Error ? err.message : "Failed to load Active Strike SP.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -68,7 +69,7 @@ export function ActiveStrikesOiView() {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
-        <h1 className="font-semibold text-white">Active Strike Oi</h1>
+        <h1 className="font-semibold text-white">Active Strike Sp</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Options Analysis</span>
       </div>
@@ -113,7 +114,7 @@ export function ActiveStrikesOiView() {
       {loading ? <LoadingSkeleton rows={8} /> : error || !data ? <ErrorState message={error || "No data."} /> : (
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           <div className="relative rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm">
-            <h2 className="mb-3 text-center text-sm font-semibold text-rose-400">Active Strike Change in OI</h2>
+            <h2 className="mb-3 text-center text-sm font-semibold text-rose-400">Active Strike Change in SP</h2>
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-15 select-none">
               <span className="text-xl font-extrabold text-slate-400">Smart Profit</span>
             </div>
@@ -125,8 +126,8 @@ export function ActiveStrikesOiView() {
                   <YAxis tickFormatter={(v) => formatCompact(Number(v))} tick={{ fill: "#8b9bb8", fontSize: 10 }} width={58} />
                   <Tooltip contentStyle={{ backgroundColor: "#0a1120", border: "1px solid #2a3b60", fontSize: "11px" }} />
                   <Legend wrapperStyle={{ fontSize: "11px" }} />
-                  <Line type="monotone" dataKey="call_chg" name="Call OI" stroke="#4caf50" strokeWidth={2} dot={{ r: 2 }} />
-                  <Line type="monotone" dataKey="put_chg" name="Put OI" stroke="#c92a2a" strokeWidth={2} dot={{ r: 2 }} />
+                  <Line type="monotone" dataKey="call_chg" name="Call SP" stroke="#4caf50" strokeWidth={2} dot={{ r: 2 }} />
+                  <Line type="monotone" dataKey="put_chg" name="Put SP" stroke="#c92a2a" strokeWidth={2} dot={{ r: 2 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>

@@ -90,26 +90,26 @@ interface ModuleSpec {
 
 export const MODULE_SPECS: Record<string, ModuleSpec> = {
   "advance-chart/multiframe": { title: "Multiframe Chart", subtitle: "Compare 5m, 15m & 1h price action side by side", kind: "multiframe" },
-  "futures/oi-chart": { title: "Futures OI Chart", subtitle: "Price vs Futures Open Interest divergence tracker", kind: "futures-oi-chart" },
-  "futures/oi-spurt": { title: "Futures OI Spurt", subtitle: "Sudden futures OI buildup ranked by percentage jump", kind: "futures-oi-spurt" },
-  "futures/oi-buzz": { title: "Futures OI Buzz", subtitle: "High-conviction futures contracts ranked by OI buzz score", kind: "futures-oi-buzz" },
+  "futures/oi-chart": { title: "Futures SP Chart", subtitle: "Price vs Futures Open Interest divergence tracker", kind: "futures-oi-chart" },
+  "futures/oi-spurt": { title: "Futures SP Spurt", subtitle: "Sudden futures SP buildup ranked by percentage jump", kind: "futures-oi-spurt" },
+  "futures/oi-buzz": { title: "Futures SP Buzz", subtitle: "High-conviction futures contracts ranked by SP buzz score", kind: "futures-oi-buzz" },
   "futures/pre-open-market": { title: "Pre-open Market (Futures)", subtitle: "Indicative pre-market positioning & gap cues", kind: "futures-pre-open" },
   "futures/market-movers": { title: "Market Movers", subtitle: "Top gaining and losing F&O futures contracts", kind: "futures-movers" },
-  "futures/banks-analysis": { title: "Banks Analysis", subtitle: "Deep-dive futures OI across banking constituents", kind: "futures-banks" },
-  "futures/eod-oi-analyzer": { title: "EOD OI Analyzer", subtitle: "End-of-day institutional futures OI shifts", kind: "futures-eod" },
-  "options/oi-analysis": { title: "Options OI Analysis", subtitle: "Strike-wise Call & Put OI concentration and walls", kind: "options-oi-analysis" },
-  "options/oi-chart": { title: "Options OI Chart", subtitle: "Call vs Put open interest bar and intraday flow", kind: "options-oi-chart" },
-  "options/options-chart": { title: "Options Chart", subtitle: "Spot candlestick synchronized with Call & Put OI", kind: "options-chart" },
-  "options/oi-spurt": { title: "Options OI Spurt", subtitle: "Unusual option strike volume and OI spikes", kind: "options-oi-spurt" },
-  "options/trending-oi-pa": { title: "Trending OI - PA", subtitle: "Price Action overlayed with PE − CE OI difference", kind: "options-trending-pa" },
-  "options/active-strikes-oi": { title: "Active Strikes OI", subtitle: "Most actively traded strikes by combined OI", kind: "options-active-oi" },
+  "futures/banks-analysis": { title: "Banks Analysis", subtitle: "Deep-dive futures SP across banking constituents", kind: "futures-banks" },
+  "futures/eod-oi-analyzer": { title: "EOD SP Analyzer", subtitle: "End-of-day institutional futures SP shifts", kind: "futures-eod" },
+  "options/oi-analysis": { title: "Options SP Analysis", subtitle: "Strike-wise Call & Put SP concentration and walls", kind: "options-oi-analysis" },
+  "options/oi-chart": { title: "Options SP Chart", subtitle: "Call vs Put open interest bar and intraday flow", kind: "options-oi-chart" },
+  "options/options-chart": { title: "Options Chart", subtitle: "Spot candlestick synchronized with Call & Put SP", kind: "options-chart" },
+  "options/oi-spurt": { title: "Options SP Spurt", subtitle: "Unusual option strike volume and SP spikes", kind: "options-oi-spurt" },
+  "options/trending-oi-pa": { title: "Trending SP - PA", subtitle: "Price Action overlayed with PE − CE SP difference", kind: "options-trending-pa" },
+  "options/active-strikes-oi": { title: "Active Strikes SP", subtitle: "Most actively traded strikes by combined SP", kind: "options-active-oi" },
   "options/active-strikes-iv": { title: "Active Strikes IV", subtitle: "Implied volatility smile and Call/Put IV skew", kind: "options-active-iv" },
-  "options/interval-wise-oi": { title: "Interval wise OI", subtitle: "Time-sliced Call/Put OI changes across the session", kind: "options-interval-oi" },
-  "options/multiple-oi-chart": { title: "Multiple OI Chart", subtitle: "Compare NIFTY, BANKNIFTY & FINNIFTY OI trends", kind: "options-multiple-oi" },
+  "options/interval-wise-oi": { title: "Interval wise SP", subtitle: "Time-sliced Call/Put SP changes across the session", kind: "options-interval-oi" },
+  "options/multiple-oi-chart": { title: "Multiple SP Chart", subtitle: "Compare NIFTY, BANKNIFTY & FINNIFTY SP trends", kind: "options-multiple-oi" },
   "strategies/straddle-chart": { title: "Straddle Chart", subtitle: "ATM straddle combined premium decay & payoff", kind: "straddle" },
   "strategies/strangle-chart": { title: "Strangle Chart", subtitle: "OTM strangle premium tracking & breakevens", kind: "strangle" },
   "strategies/open-high-strategy": { title: "Open & High Strategy", subtitle: "Identify intraday momentum candidates (sample screen)", kind: "open-high-strategy" },
-  "strategies/oi-expiry-strategy": { title: "OI Expiry Strategy", subtitle: "Max Pain pinning zones & expiry range estimation", kind: "oi-expiry-strategy" },
+  "strategies/oi-expiry-strategy": { title: "SP Expiry Strategy", subtitle: "Max Pain pinning zones & expiry range estimation", kind: "oi-expiry-strategy" },
   "strategies/calendar-spread": { title: "Calendar Spread", subtitle: "Near vs next expiry futures basis & rollover spread", kind: "calendar-spread" },
   "strategies/multi-leg-price": { title: "Multi Leg Price", subtitle: "Combined ATM & OTM straddle/strangle leg pricing", kind: "multi-leg-price" },
   "equity/pre-open-market": { title: "Equity Pre-open Market", subtitle: "Indicative pre-open equilibrium across F&O equities", kind: "equity-pre-open" },
@@ -122,7 +122,7 @@ export const MODULE_SPECS: Record<string, ModuleSpec> = {
   "equity/announcement": { title: "Corporate Announcements", subtitle: "Sample market event & corporate feed placeholder", kind: "equity-announcement" },
   "fii-dii/capital-market": { title: "FII/DII Capital Market", subtitle: "Daily institutional cash segment inflows & outflows (₹ Cr)", kind: "fii-capital" },
   "fii-dii/derivative-stats": { title: "FII Derivative Stats", subtitle: "Foreign institutional F&O flow trend (₹ Cr)", kind: "fii-derivative" },
-  "fii-dii/participant-wise-oi": { title: "Participant wise OI", subtitle: "FII, DII, Pro & Client net futures and options positioning", kind: "fii-participant" },
+  "fii-dii/participant-wise-oi": { title: "Participant wise SP", subtitle: "FII, DII, Pro & Client net futures and options positioning", kind: "fii-participant" },
   "fii-dii/long-short-ratio": { title: "FII Long Short Ratio", subtitle: "Ratio of FII long vs short index futures contracts", kind: "fii-ls-ratio" },
   "world-indices": { title: "World Indices", subtitle: "Global equity benchmarks, crude oil & USD/INR cues", kind: "world-indices" },
   "vix-index": { title: "Vix & Index", subtitle: "India VIX volatility regime correlated with benchmark indices", kind: "vix-index" },
@@ -313,10 +313,10 @@ function ModuleBody({
           <PriceChart data={charts.candles} height={290} />
         </DashboardCard>
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-          <DashboardCard title="Strike-wise Call vs Put OI">
+          <DashboardCard title="Strike-wise Call vs Put SP">
             <OIChart data={charts.strike_oi} mode="total" height={270} />
           </DashboardCard>
-          <DashboardCard title="Intraday OI Flow">
+          <DashboardCard title="Intraday SP Flow">
             <OITrendChart data={charts.call_vs_put_trend} height={270} />
           </DashboardCard>
         </div>
@@ -331,7 +331,7 @@ function ModuleBody({
     return (
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
         {[n, b, f].map((res) => (
-          <DashboardCard key={res.symbol} title={`${res.symbol} OI Trend`} subtitle={`PCR ${res.summary.current_pcr.toFixed(2)} • ${res.summary.current_sentiment}`}>
+          <DashboardCard key={res.symbol} title={`${res.symbol} SP Trend`} subtitle={`PCR ${res.summary.current_pcr.toFixed(2)} • ${res.summary.current_sentiment}`}>
             <OITrendChart data={res.series} height={260} />
           </DashboardCard>
         ))}
@@ -344,14 +344,14 @@ function ModuleBody({
     return (
       <div className="space-y-2.5">
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-          <DashboardCard title="Spot Price vs Call/Put OI">
+          <DashboardCard title="Spot Price vs Call/Put SP">
             <OITrendChart data={trend.series} height={280} />
           </DashboardCard>
           <DashboardCard title="PE − CE Difference Area">
             <DiffAreaChart data={trend.series} height={280} />
           </DashboardCard>
         </div>
-        <DashboardCard title="Interval-wise OI Shifts">
+        <DashboardCard title="Interval-wise SP Shifts">
           <DataTable
             data={[...trend.series].reverse()}
             rowKey={(r) => r.timestamp}
@@ -359,8 +359,8 @@ function ModuleBody({
             columns={[
               { key: "time", label: "Time", render: (r) => <span className="font-semibold text-white">{r.time}</span> },
               { key: "spot", label: "Spot", align: "right", render: (r) => formatNumber(r.spot_price) },
-              { key: "ce", label: "Call OI Chg", align: "right", render: (r) => <span className="text-rose-300">{formatSignedCompact(r.call_oi_change)}</span> },
-              { key: "pe", label: "Put OI Chg", align: "right", render: (r) => <span className="text-emerald-300">{formatSignedCompact(r.put_oi_change)}</span> },
+              { key: "ce", label: "Call SP Chg", align: "right", render: (r) => <span className="text-rose-300">{formatSignedCompact(r.call_oi_change)}</span> },
+              { key: "pe", label: "Put SP Chg", align: "right", render: (r) => <span className="text-emerald-300">{formatSignedCompact(r.put_oi_change)}</span> },
               { key: "diff", label: "PE − CE", align: "right", render: (r) => <span className={cn("font-bold", trendColorClass(r.diff_oi))}>{formatSignedCompact(r.diff_oi)}</span> },
               { key: "sent", label: "Sentiment", align: "right", render: (r) => <Badge variant={r.sentiment.includes("Bull") ? "bull" : r.sentiment.includes("Bear") ? "bear" : "warn"}>{r.sentiment}</Badge> },
             ]}
@@ -380,7 +380,7 @@ function ModuleBody({
             <div className="mt-1 text-xl font-bold text-sky-400 tabular-nums">{stats.max_pain}</div>
           </div>
           <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] p-3">
-            <div className="text-[10px] uppercase text-slate-400">PCR (OI)</div>
+            <div className="text-[10px] uppercase text-slate-400">PCR (SP)</div>
             <div className="mt-1 text-xl font-bold text-white tabular-nums">{stats.pcr_oi.toFixed(2)}</div>
           </div>
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
@@ -392,7 +392,7 @@ function ModuleBody({
             <div className="mt-1 text-xl font-bold text-rose-400 tabular-nums">{stats.highest_call_oi_strike}</div>
           </div>
         </div>
-        <DashboardCard title="Strike-wise OI Concentration">
+        <DashboardCard title="Strike-wise SP Concentration">
           <OIChart data={stats.strike_distribution} mode="total" height={320} />
         </DashboardCard>
       </div>
@@ -402,7 +402,7 @@ function ModuleBody({
   if (kind === "options-oi-spurt") {
     const big = payload.big as BigOIMovementResponse;
     return (
-      <DashboardCard title={`Options OI Spurts — ${big.symbol}`} subtitle={`${big.summary.total_alerts} spikes ≥ ±${big.threshold_pct}%`}>
+      <DashboardCard title={`Options SP Spurts — ${big.symbol}`} subtitle={`${big.summary.total_alerts} spikes ≥ ±${big.threshold_pct}%`}>
         <DataTable
           data={big.movements}
           rowKey={(r) => r.id}
@@ -411,8 +411,8 @@ function ModuleBody({
           columns={[
             { key: "k", label: "Strike", render: (r) => <span className="font-bold text-white">{r.strike_price} <Badge variant={r.option_type === "CE" ? "bear" : "bull"}>{r.option_type}</Badge></span> },
             { key: "ltp", label: "LTP", align: "right", render: (r) => `₹${formatNumber(r.ltp)}` },
-            { key: "oi", label: "OI", align: "right", render: (r) => formatCompact(r.oi) },
-            { key: "chg", label: "OI Chg %", align: "right", sortable: true, sortValue: (r) => Math.abs(r.oi_change_pct), render: (r) => <span className={cn("font-bold", trendColorClass(r.oi_change_pct))}>{formatPercent(r.oi_change_pct)}</span> },
+            { key: "oi", label: "SP", align: "right", render: (r) => formatCompact(r.oi) },
+            { key: "chg", label: "SP Chg %", align: "right", sortable: true, sortValue: (r) => Math.abs(r.oi_change_pct), render: (r) => <span className={cn("font-bold", trendColorClass(r.oi_change_pct))}>{formatPercent(r.oi_change_pct)}</span> },
             { key: "sig", label: "Severity", render: (r) => <Badge variant={r.significance === "EXTREME" ? "bear" : "warn"}>{r.significance}</Badge> },
             { key: "int", label: "Interpretation", align: "right", render: (r) => r.interpretation },
           ]}
@@ -442,8 +442,8 @@ function ModuleBody({
             { key: "c", label: "Near LTP", align: "right", render: (r) => formatNumber(r.curLtp) },
             { key: "n", label: "Next LTP", align: "right", render: (r) => formatNumber(r.nxtLtp) },
             { key: "s", label: "Spread (₹)", align: "right", sortable: true, sortValue: (r) => r.spread, render: (r) => <span className={cn("font-semibold", trendColorClass(r.spread))}>{formatSigned(r.spread)}</span> },
-            { key: "co", label: "Near OI", align: "right", render: (r) => formatCompact(r.curOi) },
-            { key: "no", label: "Next OI", align: "right", render: (r) => formatCompact(r.nxtOi) },
+            { key: "co", label: "Near SP", align: "right", render: (r) => formatCompact(r.curOi) },
+            { key: "no", label: "Next SP", align: "right", render: (r) => formatCompact(r.nxtOi) },
             { key: "rol", label: "Rollover %", align: "right", render: (r) => `${r.rollover.toFixed(1)}%` },
           ]}
         />
@@ -496,8 +496,8 @@ function ModuleBody({
             { key: "symbol", label: "Symbol", sortable: true, sortValue: (r) => r.symbol, render: (r) => <div><div className="font-bold text-white">{r.symbol}</div><div className="text-[10px] text-slate-400">{r.sector}</div></div> },
             { key: "ltp", label: "LTP", align: "right", sortable: true, sortValue: (r) => r.ltp, render: (r) => formatNumber(r.ltp) },
             { key: "pchg", label: "Price Chg %", align: "right", sortable: true, sortValue: (r) => r.price_change_pct, render: (r) => <span className={cn("font-semibold", trendColorClass(r.price_change_pct))}>{formatPercent(r.price_change_pct)}</span> },
-            { key: "oi", label: "OI", align: "right", sortable: true, sortValue: (r) => r.oi, render: (r) => formatCompact(r.oi) },
-            { key: "oichg", label: "OI Chg %", align: "right", sortable: true, sortValue: (r) => r.oi_change_pct, render: (r) => <span className={cn("font-bold", trendColorClass(r.oi_change_pct))}>{formatPercent(r.oi_change_pct)}</span> },
+            { key: "oi", label: "SP", align: "right", sortable: true, sortValue: (r) => r.oi, render: (r) => formatCompact(r.oi) },
+            { key: "oichg", label: "SP Chg %", align: "right", sortable: true, sortValue: (r) => r.oi_change_pct, render: (r) => <span className={cn("font-bold", trendColorClass(r.oi_change_pct))}>{formatPercent(r.oi_change_pct)}</span> },
             { key: "vol", label: "Volume", align: "right", sortable: true, sortValue: (r) => r.volume, render: (r) => formatCompact(r.volume) },
             { key: "buildup", label: "Build-up", align: "right", render: (r) => <span className={cn("rounded border px-1.5 py-0.5 text-[10px] font-medium", buildupBadgeClass(r.buildup_type))}>{r.buildup_type}</span> },
           ]}
@@ -563,15 +563,15 @@ function ModuleBody({
 
     if (kind === "options-active-oi") {
       return (
-        <DashboardCard title="Active Strikes Combined OI">
+        <DashboardCard title="Active Strikes Combined SP">
           <DataTable
             data={[...adv.active_strikes_iv].sort((a, b) => b.total_oi - a.total_oi)}
             rowKey={(r) => String(r.strike_price)}
             columns={[
               { key: "k", label: "Strike", render: (r) => <span className="font-bold text-white">{r.strike_price} {r.is_atm && <Badge variant="default">ATM</Badge>}</span> },
-              { key: "ce", label: "Call OI", align: "right", render: (r) => <span className="text-rose-300">{formatCompact(r.ce_oi)}</span> },
-              { key: "pe", label: "Put OI", align: "right", render: (r) => <span className="text-emerald-300">{formatCompact(r.pe_oi)}</span> },
-              { key: "tot", label: "Total OI", align: "right", render: (r) => <span className="font-semibold text-white">{formatCompact(r.total_oi)}</span> },
+              { key: "ce", label: "Call SP", align: "right", render: (r) => <span className="text-rose-300">{formatCompact(r.ce_oi)}</span> },
+              { key: "pe", label: "Put SP", align: "right", render: (r) => <span className="text-emerald-300">{formatCompact(r.pe_oi)}</span> },
+              { key: "tot", label: "Total SP", align: "right", render: (r) => <span className="font-semibold text-white">{formatCompact(r.total_oi)}</span> },
               { key: "sp", label: "IV Spread", align: "right", render: (r) => `${r.iv_spread.toFixed(2)}%` },
             ]}
           />
@@ -678,7 +678,7 @@ function ModuleBody({
 
     // EOD / Buzz
     return (
-      <DashboardCard title="EOD OI Analyzer & Buzz Ranking">
+      <DashboardCard title="EOD SP Analyzer & Buzz Ranking">
         <DataTable
           data={adv.eod_oi_analysis}
           rowKey={(r) => r.symbol}
@@ -687,7 +687,7 @@ function ModuleBody({
           columns={[
             { key: "s", label: "Symbol", render: (r) => <span className="font-bold text-white">{r.symbol}</span> },
             { key: "p", label: "Price Chg %", align: "right", render: (r) => <span className={trendColorClass(r.price_change_pct)}>{formatPercent(r.price_change_pct)}</span> },
-            { key: "o", label: "OI Chg %", align: "right", render: (r) => <span className={cn("font-bold", trendColorClass(r.oi_change_pct))}>{formatPercent(r.oi_change_pct)}</span> },
+            { key: "o", label: "SP Chg %", align: "right", render: (r) => <span className={cn("font-bold", trendColorClass(r.oi_change_pct))}>{formatPercent(r.oi_change_pct)}</span> },
             { key: "r", label: "Rollover %", align: "right", render: (r) => `${r.rollover_pct.toFixed(1)}%` },
             { key: "b", label: "Buzz Score", align: "right", render: (r) => <span className="font-bold text-amber-300">{r.buzz_score}</span> },
             { key: "t", label: "Build-up", align: "right", render: (r) => <span className={cn("rounded border px-1.5 py-0.5 text-[10px] font-medium", buildupBadgeClass(r.buildup_type))}>{r.buildup_type}</span> },
@@ -738,7 +738,7 @@ function ModuleBody({
             </div>
           ))}
         </div>
-        <DashboardCard title="Index vs Intraday OI Trend">
+        <DashboardCard title="Index vs Intraday SP Trend">
           <OITrendChart data={dash.intraday_chart} height={290} />
         </DashboardCard>
       </div>

@@ -12,6 +12,7 @@ import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DataMeta } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface FuturesAnalysisRow {
   index: number;
@@ -97,17 +98,17 @@ function LevelBreakBadge({ value }: { value: string }) {
 
 export function FuturesOIAnalysisView() {
   const { setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("historical");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState("BANKNIFTY");
   const [expiryType, setExpiryType] = useState<"current" | "next">("current");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [interval, setInterval] = useState("5m");
 
   const [query, setQuery] = useState({
-    mode: "historical" as "live" | "historical",
+    mode: getDefaultMarketMode(),
     symbol: "BANKNIFTY",
     expiryType: "current" as "current" | "next",
-    date: new Date().toISOString().slice(0, 10),
+    date: getDefaultTradingDate(),
     interval: "5m",
     nonce: 0,
   });
@@ -136,7 +137,7 @@ export function FuturesOIAnalysisView() {
         setPage(1);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load Futures OI Analysis.");
+        if (active) setError(err instanceof Error ? err.message : "Failed to load Futures SP Analysis.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -163,7 +164,7 @@ export function FuturesOIAnalysisView() {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
-        <h1 className="font-semibold text-white">Oi Analysis</h1>
+        <h1 className="font-semibold text-white">Sp Analysis</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Futures Analysis</span>
       </div>
@@ -268,16 +269,16 @@ export function FuturesOIAnalysisView() {
                 <tr className="border-b border-[#1e2a45] bg-[#0a1222] text-[11px] font-semibold text-slate-300">
                   <th className="px-2.5 py-3 text-center w-9">#</th>
                   <th className="px-3 py-3 text-left whitespace-nowrap">Date Time</th>
-                  <th className="px-3 py-3 text-right whitespace-nowrap">Total OI</th>
-                  <th className="px-3 py-3 text-right whitespace-nowrap">Total Chng. In OI</th>
+                  <th className="px-3 py-3 text-right whitespace-nowrap">Total SP</th>
+                  <th className="px-3 py-3 text-right whitespace-nowrap">Total Chng. In SP</th>
                   <th className="px-3 py-3 text-right whitespace-nowrap">Day High</th>
                   <th className="px-3 py-3 text-right whitespace-nowrap">Day Low</th>
                   <th className="px-3 py-3 text-center whitespace-nowrap">Level Break</th>
                   <th className="px-3 py-3 text-right whitespace-nowrap">Volume</th>
                   <th className="px-3 py-3 text-right whitespace-nowrap">LTP</th>
                   <th className="px-3 py-3 text-right whitespace-nowrap">LTP Change</th>
-                  <th className="px-3 py-3 text-right whitespace-nowrap">OI Change</th>
-                  <th className="px-3 py-3 text-center whitespace-nowrap">OI Interpretation</th>
+                  <th className="px-3 py-3 text-right whitespace-nowrap">SP Change</th>
+                  <th className="px-3 py-3 text-center whitespace-nowrap">SP Interpretation</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1e2a45]/60">

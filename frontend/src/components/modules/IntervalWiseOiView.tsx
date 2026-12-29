@@ -42,7 +42,7 @@ function IntervalBarCard({ title, data, dateLabel }: { title: string; data: BarD
             <XAxis dataKey="label" tick={{ fill: "#8b9bb8", fontSize: 9 }} angle={-35} textAnchor="end" interval={0} />
             <YAxis tickFormatter={(v) => formatCompact(Number(v))} tick={{ fill: "#8b9bb8", fontSize: 9 }} width={50} />
             <ReferenceLine y={0} stroke="#64748b" />
-            <Tooltip contentStyle={{ backgroundColor: "#0a1120", border: "1px solid #2a3b60", fontSize: "11px" }} formatter={(v: number) => [v.toLocaleString("en-IN"), "OI Chg"]} />
+            <Tooltip contentStyle={{ backgroundColor: "#0a1120", border: "1px solid #2a3b60", fontSize: "11px" }} formatter={(v: number) => [v.toLocaleString("en-IN"), "SP Chg"]} />
             <Bar dataKey="value" radius={[2, 2, 0, 0]} maxBarSize={28}>
               {data.map((entry, idx) => (
                 <Cell key={`${entry.label}-${idx}`} fill={entry.color} />
@@ -76,7 +76,7 @@ export function IntervalWiseOiView() {
         setExpiry((prev) => prev || res.expiry);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load Interval Wise OI.");
+        if (active) setError(err instanceof Error ? err.message : "Failed to load Interval Wise SP.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -119,7 +119,7 @@ export function IntervalWiseOiView() {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
-        <h1 className="font-semibold text-white">Interval Wise Oi</h1>
+        <h1 className="font-semibold text-white">Interval Wise Sp</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Options Analysis</span>
       </div>
@@ -159,12 +159,12 @@ export function IntervalWiseOiView() {
 
       {loading ? <LoadingSkeleton rows={9} /> : error || !chain ? <ErrorState message={error || "No data."} /> : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          <IntervalBarCard title="Oi Gainer 15 min" data={mkGainer(0.18)} dateLabel={dateLabel} />
-          <IntervalBarCard title="Oi Gainer 60 min" data={mkGainer(0.55)} dateLabel={dateLabel} />
-          <IntervalBarCard title="Oi Gainer Daily" data={mkGainer(1.0)} dateLabel={dateLabel} />
-          <IntervalBarCard title="Oi Loser 15 min" data={mkLoser(0.18)} dateLabel={dateLabel} />
-          <IntervalBarCard title="Oi Loser 60 min" data={mkLoser(0.55)} dateLabel={dateLabel} />
-          <IntervalBarCard title="Oi Loser Daily" data={mkLoser(1.0)} dateLabel={dateLabel} />
+          <IntervalBarCard title="Sp Gainer 15 min" data={mkGainer(0.18)} dateLabel={dateLabel} />
+          <IntervalBarCard title="Sp Gainer 60 min" data={mkGainer(0.55)} dateLabel={dateLabel} />
+          <IntervalBarCard title="Sp Gainer Daily" data={mkGainer(1.0)} dateLabel={dateLabel} />
+          <IntervalBarCard title="Sp Loser 15 min" data={mkLoser(0.18)} dateLabel={dateLabel} />
+          <IntervalBarCard title="Sp Loser 60 min" data={mkLoser(0.55)} dateLabel={dateLabel} />
+          <IntervalBarCard title="Sp Loser Daily" data={mkLoser(1.0)} dateLabel={dateLabel} />
         </div>
       )}
     </div>

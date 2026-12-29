@@ -22,7 +22,7 @@ export function PlansView() {
       features: [
         "Dashboard & World Indices overview",
         "Sample dataset & educational sandbox",
-        "Option Chain & OI Statistics",
+        "Option Chain & SP Statistics",
         "Risk & Position Size Calculator",
       ],
       cta: "Active Plan",
@@ -34,8 +34,8 @@ export function PlansView() {
       period: "/ month",
       tag: "Popular",
       features: [
-        "Full Futures & Options OI suite",
-        "Trending OI & Big OI Movement alerts",
+        "Full Futures & Options SP suite",
+        "Trending SP & Big SP Movement alerts",
         "Connecting Dots confluence engine",
         "Multiple Window 4-pane terminal",
       ],
@@ -50,7 +50,7 @@ export function PlansView() {
       features: [
         "Authorized broker live feed adapters",
         "Multi-leg Strategy Builder & Payoffs",
-        "Historical OI & EOD Analyzer archive",
+        "Historical SP & EOD Analyzer archive",
         "Dedicated WebSocket & audit logs",
       ],
       cta: "Open Settings",

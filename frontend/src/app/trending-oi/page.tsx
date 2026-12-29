@@ -9,9 +9,11 @@ import { ErrorState } from "@/components/common/ErrorState";
 import { OITrendChart } from "@/components/charts/OIChart";
 import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { TrendingOIResponse } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface EnrichedTrendingRow {
   index: number;
@@ -66,9 +68,9 @@ function StrengthBadge({ pct, dots }: { pct: number; dots: number }) {
 export default function TrendingOIPage() {
   const { instruments, setMeta, refreshTick } = useMarket();
 
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState("BANKNIFTY");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [expiry, setExpiry] = useState("");
   const [interval, setInterval] = useState("5m");
   const [showGraph, setShowGraph] = useState(false);
@@ -106,7 +108,7 @@ export default function TrendingOIPage() {
         setPage(1);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load Trending OI.");
+        if (active) setError(err instanceof Error ? err.message : "Failed to load Trending SP.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -187,7 +189,7 @@ export default function TrendingOIPage() {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
-        <h1 className="font-semibold text-white">Trending OI</h1>
+        <h1 className="font-semibold text-white">Trending SP</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Options Analysis</span>
       </div>
@@ -214,12 +216,7 @@ export default function TrendingOIPage() {
 
           <div className="lg:col-span-2">
             <label htmlFor="toi-symbol" className="mb-1.5 block text-[11px] font-medium text-slate-400">Name</label>
-            <Select id="toi-symbol" className="w-full" value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-              <option value="NIFTY" className="bg-[#0e1628]">NIFTY</option>
-              <option value="BANKNIFTY" className="bg-[#0e1628]">BANKNIFTY</option>
-              <option value="FINNIFTY" className="bg-[#0e1628]">FINNIFTY</option>
-              <option value="MIDCPNIFTY" className="bg-[#0e1628]">MIDCPNIFTY</option>
-            </Select>
+            <FuturesNameSelect id="toi-symbol" value={symbol} onChange={setSymbol} />
           </div>
 
           <div className="lg:col-span-2">
@@ -302,13 +299,13 @@ export default function TrendingOIPage() {
       {loading ? (
         <LoadingSkeleton rows={10} />
       ) : error || !data ? (
-        <ErrorState message={error || "No Trending OI data."} onRetry={() => setQuery((q) => ({ ...q, nonce: Date.now() }))} />
+        <ErrorState message={error || "No Trending SP data."} onRetry={() => setQuery((q) => ({ ...q, nonce: Date.now() }))} />
       ) : (
         <>
           {showGraph && (
             <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm">
               <div className="mb-2 text-xs font-semibold text-rose-400 text-center">
-                {data.symbol} — Trending OI vs Spot
+                {data.symbol} — Trending SP vs Spot
               </div>
               <OITrendChart data={data.series} height={280} />
             </div>
@@ -324,15 +321,15 @@ export default function TrendingOIPage() {
                     <th className="px-2 py-2.5 text-left whitespace-nowrap">Time</th>
                     <th className="px-2 py-2.5 text-right whitespace-nowrap">LTP</th>
                     <th className="px-2 py-2.5 text-center whitespace-nowrap">Day H/L Break</th>
-                    <th className="px-2 py-2.5 text-right whitespace-nowrap">Chng. In Call OI</th>
-                    <th className="px-2 py-2.5 text-right whitespace-nowrap">Chng. In Put OI</th>
-                    <th className="px-2 py-2.5 text-right whitespace-nowrap">Diff. in OI</th>
+                    <th className="px-2 py-2.5 text-right whitespace-nowrap">Chng. In Call SP</th>
+                    <th className="px-2 py-2.5 text-right whitespace-nowrap">Chng. In Put SP</th>
+                    <th className="px-2 py-2.5 text-right whitespace-nowrap">Diff. in SP</th>
                     <th className="px-2 py-2.5 text-center whitespace-nowrap">Strength</th>
                     <th className="px-2 py-2.5 text-center whitespace-nowrap">Direction of chng.</th>
                     <th className="px-2 py-2.5 text-right whitespace-nowrap">Chng. In Direction</th>
                     <th className="px-2 py-2.5 text-right whitespace-nowrap">Direction of chng. %</th>
                     <th className="px-2 py-2.5 text-right whitespace-nowrap">Net PCR</th>
-                    <th className="px-2 py-2.5 text-center whitespace-nowrap">Day High/Low Diff. in OI</th>
+                    <th className="px-2 py-2.5 text-center whitespace-nowrap">Day High/Low Diff. in SP</th>
                     <th className="px-2.5 py-2.5 text-center whitespace-nowrap">Sentiment</th>
                   </tr>
                 </thead>

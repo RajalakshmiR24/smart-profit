@@ -17,16 +17,18 @@ import { useMarket } from "@/context/MarketContext";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Select } from "@/components/ui/select";
+import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import type { PremiumAnalysisResponse } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 export default function OptionsPremiumPage() {
   const { instruments, setMeta, refreshTick } = useMarket();
 
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState("BANKNIFTY");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [expiry, setExpiry] = useState("");
   const [nearCount, setNearCount] = useState(10);
   const [showLtp, setShowLtp] = useState(false);
@@ -141,12 +143,7 @@ export default function OptionsPremiumPage() {
             <label htmlFor="op-symbol" className="mb-1.5 block text-[11px] font-medium text-slate-400">
               Select Name
             </label>
-            <Select id="op-symbol" className="w-full" value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-              <option value="NIFTY" className="bg-[#0e1628]">NIFTY</option>
-              <option value="BANKNIFTY" className="bg-[#0e1628]">BANKNIFTY</option>
-              <option value="FINNIFTY" className="bg-[#0e1628]">FINNIFTY</option>
-              <option value="MIDCPNIFTY" className="bg-[#0e1628]">MIDCPNIFTY</option>
-            </Select>
+            <FuturesNameSelect id="op-symbol" value={symbol} onChange={setSymbol} />
           </div>
 
           <div className="lg:col-span-2">

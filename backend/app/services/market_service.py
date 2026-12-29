@@ -515,12 +515,25 @@ class MarketAnalyticsService:
         get_candles_fn = getattr(self.provider, "get_candles", None)
         if not self.provider.is_mock and callable(get_candles_fn):
             try:
-                use_date = date_str if mode == "historical" else None
-                live_bars = get_candles_fn(symbol=sym, interval=interval, range_key="1d", selected_date=use_date)
+                # Always fetch multi-day intraday candles first so both live & recent historical modes
+                # have real previous-day close, full SuperTrend/RSI warmup, and the full 09:15-15:30 session.
+                live_bars = get_candles_fn(symbol=sym, interval=interval, range_key="1d", selected_date=None)
+                use_date_vix: str | None = None
+                if mode == "historical" and live_bars:
+                    available_dates = {
+                        (datetime.fromtimestamp(int(b["time"]), tz=timezone.utc) + timedelta(hours=5, minutes=30)).strftime("%Y-%m-%d")
+                        for b in live_bars
+                    }
+                    earliest_date = min(available_dates) if available_dates else date_str
+                    if date_str not in available_dates and date_str < earliest_date:
+                        specific_bars = get_candles_fn(symbol=sym, interval=interval, range_key="1d", selected_date=date_str)
+                        if specific_bars:
+                            live_bars = specific_bars
+                            use_date_vix = date_str
                 if live_bars:
                     vix_bars: list[dict[str, Any]] = []
                     try:
-                        vix_bars = get_candles_fn(symbol="INDIAVIX", interval=interval, range_key="1d", selected_date=use_date)
+                        vix_bars = get_candles_fn(symbol="INDIAVIX", interval=interval, range_key="1d", selected_date=use_date_vix)
                     except Exception:
                         vix_bars = []
                     vix_by_ts = {int(b["time"]): float(b["close"]) for b in vix_bars}
@@ -550,7 +563,7 @@ class MarketAnalyticsService:
                     except Exception:
                         pass
 
-                    # Technical indicator series across real bars
+                    # Technical indicator series across real bars (resetting VWAP each IST session)
                     cum_pv = 0.0
                     cum_w = 0.0
                     avg_gain = 0.0
@@ -559,10 +572,14 @@ class MarketAnalyticsService:
                     upper_band = 0.0
                     lower_band = 0.0
                     st_dir = 1
+                    cur_session_date: str | None = None
+                    prev_day_close: float | None = None
+                    last_bar_close: float | None = None
                     session_open = float(live_bars[0]["open"])
                     prev_vix: float | None = None
                     vol_window: list[int] = []
                     live_rows: list[dict[str, Any]] = []
+                    row_session_dates: list[str] = []
 
                     for i, bar in enumerate(live_bars):
                         ts = int(bar["time"])
@@ -570,13 +587,23 @@ class MarketAnalyticsService:
                         dt_start = dt_end - timedelta(minutes=interval_minutes)
                         ist_s = dt_start + timedelta(hours=5, minutes=30)
                         ist_e = dt_end + timedelta(hours=5, minutes=30)
+                        bar_ist_date = ist_e.strftime("%Y-%m-%d")
                         open_p = float(bar["open"])
                         high_p = float(bar["high"])
                         low_p = float(bar["low"])
                         close_p = float(bar["close"])
                         vol = int(bar.get("volume") or 0)
 
-                        # VWAP (equal weight fallback for spot indices where volume is 0)
+                        # Reset intraday VWAP and track previous trading day's closing price at each IST session boundary
+                        if bar_ist_date != cur_session_date:
+                            if last_bar_close is not None:
+                                prev_day_close = last_bar_close
+                            cur_session_date = bar_ist_date
+                            session_open = open_p
+                            cum_pv = 0.0
+                            cum_w = 0.0
+
+                        # Intraday VWAP (equal weight fallback for spot indices where volume is 0)
                         typical = (high_p + low_p + close_p) / 3.0
                         w = float(vol) if vol > 0 else 1.0
                         cum_pv += typical * w
@@ -622,9 +649,11 @@ class MarketAnalyticsService:
                         rsi_val = round(rsi_val, 1)
                         rsi_sig = "UP" if rsi_val >= 55 else ("DOWN" if rsi_val <= 45 else "NEUTRAL")
 
-                        # Price & Daily Trend
+                        # Price (bar close vs bar open) & Daily Trend (close vs previous day close)
                         price_sig = "UP" if close_p > open_p else ("DOWN" if close_p < open_p else "NEUTRAL")
-                        daily_sig = "UP" if close_p > session_open else ("DOWN" if close_p < session_open else "NEUTRAL")
+                        daily_ref = prev_day_close if prev_day_close is not None else session_open
+                        daily_sig = "UP" if close_p > daily_ref else ("DOWN" if close_p < daily_ref else "NEUTRAL")
+                        last_bar_close = close_p
 
                         # Volume vs rolling average
                         vol_sig = "NEUTRAL"
@@ -673,6 +702,7 @@ class MarketAnalyticsService:
                         else:
                             trend = "Neutral"
 
+                        row_session_dates.append(bar_ist_date)
                         live_rows.append({
                             "date_time": f"{ist_s.strftime('%H:%M')}-{ist_e.strftime('%H:%M')}",
                             "timestamp": dt_end.isoformat(),
@@ -701,9 +731,23 @@ class MarketAnalyticsService:
                             },
                         })
 
+                    # Keep the full requested (or latest) trading session (09:15-15:30: 75 rows for 5m, 125 for 3m)
+                    unique_dates = sorted(set(row_session_dates))
+                    min_avail_date = unique_dates[0] if unique_dates else date_str
+                    max_avail_date = unique_dates[-1] if unique_dates else date_str
+                    resolved_date = date_str
+                    if unique_dates:
+                        target_date = (
+                            date_str
+                            if (mode == "historical" and date_str in unique_dates)
+                            else max_avail_date
+                        )
+                        resolved_date = target_date
+                        live_rows = [
+                            r for r, d in zip(live_rows, row_session_dates)
+                            if d == target_date
+                        ]
                     live_rows.reverse()
-                    if mode == "live":
-                        live_rows = live_rows[:40]
                     for idx, r in enumerate(live_rows, start=1):
                         r["index"] = idx
                     summary = {
@@ -717,22 +761,24 @@ class MarketAnalyticsService:
                     return {
                         "mode": mode if mode in {"live", "historical"} else "live",
                         "symbol": sym,
-                        "selected_date": date_str,
+                        "selected_date": resolved_date,
                         "interval": interval,
                         "total_rows": len(live_rows),
                         "rows": live_rows,
                         "summary": summary,
+                        "min_date": min_avail_date,
+                        "max_date": max_avail_date,
+                        "available_dates": unique_dates,
                         "meta": self.provider.build_meta(),
                     }
             except Exception:
                 pass
 
-        # Anchor to 09:15 IST (03:45 UTC) and build deterministic session bars
+        # Anchor to 09:15 IST (03:45 UTC) and build full 09:15-15:30 session bars
+        # (15:25-15:30 for 5m = 75 rows, 15:27-15:30 for 3m = 125 rows, etc.)
         base_d = date_cls.fromisoformat(date_str)
         start_utc = datetime(base_d.year, base_d.month, base_d.day, 3, 45, tzinfo=timezone.utc)
-        total_possible = max(8, min(60, 375 // interval_minutes))
-        # In live mode emulate an intraday snapshot (~32 bars for 3m), historical shows full session up to 60
-        bar_count = min(total_possible, 32 if interval == "3m" and mode == "live" else 48)
+        bar_count = max(1, 375 // interval_minutes)
 
         base_spot_map = {"NIFTY": 24685.4, "BANKNIFTY": 52410.75, "FINNIFTY": 23892.3, "MIDCPNIFTY": 12642.15}
         spot = base_spot_map.get(sym, 24685.4)
@@ -852,6 +898,9 @@ class MarketAnalyticsService:
             "latest_trend": rows[0]["trend"] if rows else "Neutral",
         }
 
+        today_ist = (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).date()
+        max_sample_date = today_ist.isoformat()
+        min_sample_date = (today_ist - timedelta(days=88)).isoformat()
         return {
             "mode": mode if mode in {"live", "historical"} else "live",
             "symbol": sym,
@@ -860,6 +909,9 @@ class MarketAnalyticsService:
             "total_rows": len(rows),
             "rows": rows,
             "summary": summary,
+            "min_date": min_sample_date,
+            "max_date": max_sample_date,
+            "available_dates": [],
             "meta": self._sample_meta(),
         }
 

@@ -28,15 +28,15 @@ type WidgetKey =
   | "strangle-chart";
 
 const WIDGET_OPTIONS: Array<{ key: WidgetKey; label: string }> = [
-  { key: "futures-oi-analysis", label: "Futures OI Analysis" },
-  { key: "options-oi-analysis", label: "Options OI Analysis" },
-  { key: "options-oi-chart", label: "Options OI Chart" },
-  { key: "options-oi-statistics", label: "Options OI Statistics" },
-  { key: "options-oi-spurt", label: "Options OI Spurt" },
+  { key: "futures-oi-analysis", label: "Futures SP Analysis" },
+  { key: "options-oi-analysis", label: "Options SP Analysis" },
+  { key: "options-oi-chart", label: "Options SP Chart" },
+  { key: "options-oi-statistics", label: "Options SP Statistics" },
+  { key: "options-oi-spurt", label: "Options SP Spurt" },
   { key: "options-chain", label: "Options Chain" },
   { key: "options-premium", label: "Options Premium" },
-  { key: "trending-oi", label: "Trending OI" },
-  { key: "big-oi-movement", label: "Big OI Movement" },
+  { key: "trending-oi", label: "Trending SP" },
+  { key: "big-oi-movement", label: "Big SP Movement" },
   { key: "straddle-chart", label: "Straddle Chart" },
   { key: "strangle-chart", label: "Strangle Chart" },
 ];

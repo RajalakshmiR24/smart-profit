@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, LogOut, Menu, Moon, RefreshCw, Sun, User } from "lucide-react";
+import { ChevronDown, Info, LogOut, Menu, Moon, RefreshCw, ShieldCheck, Sun, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MarketStatus } from "@/components/market/MarketStatus";
 import { InstrumentSelector } from "@/components/market/InstrumentSelector";
@@ -49,33 +49,85 @@ export function Header() {
 
   return (
     <header className="shrink-0 z-40 border-b border-[#1e2a45] bg-[#0a1120]/95 backdrop-blur">
-      {/* Row 1: Primary controls & utility actions */}
-      <div className="flex h-11 items-center justify-between gap-2 px-2.5 lg:px-3">
+      {/* Single unified compact top bar: Status + Selectors + Live Tickers + Feed Badge + User Menu */}
+      <div className="flex h-11 flex-nowrap items-center justify-between gap-2 px-2 lg:px-3">
         {/* Left: Menu trigger + Market Status + Global selectors */}
-        <div className="flex min-w-0 shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
           <Button
             variant="outline"
             size="icon"
-            className="lg:hidden shrink-0"
+            className="h-7 w-7 lg:hidden shrink-0"
             onClick={() => setSidebarOpen(true)}
             aria-label="Open navigation menu"
           >
-            <Menu className="h-4 w-4" />
+            <Menu className="h-3.5 w-3.5" />
           </Button>
 
           <MarketStatus meta={meta} wsStatus={wsStatus} />
 
           <span className="hidden md:block h-4 border-l border-[#1e2a45] shrink-0" aria-hidden="true" />
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <InstrumentSelector className="w-[102px] sm:w-[116px] font-medium" />
-            <ExpirySelector className="hidden sm:block w-[154px]" />
-            <TimeIntervalSelector className="w-[60px] sm:w-[68px]" />
+          <div className="flex shrink-0 flex-nowrap items-center gap-1">
+            <InstrumentSelector className="h-7 w-[92px] sm:w-[104px] px-2 text-[11px] font-medium" />
+            <ExpirySelector className="hidden sm:block h-7 w-[132px] px-2 text-[11px]" />
+            <TimeIntervalSelector className="h-7 w-[54px] sm:w-[60px] px-1.5 text-[11px]" />
           </div>
         </div>
 
-        {/* Right: Single User dropdown menu containing Auto Refresh, Theme, Refresh & Sign out */}
-        <div className="relative flex shrink-0 items-center" ref={menuRef}>
+        {/* Middle: Inline Live Index Ticker Strip (scrollable on narrow viewports, zero wrapping) */}
+        {liveTickers.length > 0 && (
+          <div className="hidden lg:flex min-w-0 flex-1 flex-nowrap items-center gap-2.5 overflow-x-auto border-x border-[#1e2a45] px-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {liveTickers.slice(0, 5).map((t, idx) => (
+              <React.Fragment key={t.symbol}>
+                {idx > 0 && (
+                  <span className="h-3 border-l border-[#1e2a45] shrink-0" aria-hidden="true" />
+                )}
+                <div className="flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums whitespace-nowrap">
+                  <span className="font-semibold tracking-tight text-slate-300">{t.symbol}</span>
+                  <span className="font-medium text-slate-100">{formatNumber(t.spot_price, 1)}</span>
+                  <span
+                    className={cn(
+                      "rounded px-1 py-0.5 text-[9.5px] font-semibold leading-none",
+                      t.change > 0
+                        ? "bg-emerald-500/10 text-emerald-400"
+                        : t.change < 0
+                        ? "bg-rose-500/10 text-rose-400"
+                        : "bg-slate-500/10 text-slate-400"
+                    )}
+                  >
+                    {formatPercent(t.change_pct)}
+                  </span>
+                </div>
+              </React.Fragment>
+            ))}
+          </div>
+        )}
+
+        {/* Right: Compact Live/Sample Feed Disclosure Pill + User dropdown menu */}
+        <div className="relative flex shrink-0 flex-nowrap items-center gap-1.5" ref={menuRef}>
+          {meta && (
+            <span
+              title={
+                meta.is_mock
+                  ? `SAMPLE DATASET — Simulated data • ${meta.market_session.exchange_time}`
+                  : `${meta.data_label} • ${meta.is_stale ? "STALE FEED" : "VERIFIED LIVE"} • ${meta.market_session.exchange_time}`
+              }
+              className={cn(
+                "hidden xl:inline-flex h-7 shrink-0 items-center gap-1 rounded border px-2 text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap",
+                meta.is_mock
+                  ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                  : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+              )}
+            >
+              {meta.is_mock ? (
+                <Info className="h-3 w-3 shrink-0" />
+              ) : (
+                <ShieldCheck className="h-3 w-3 shrink-0" />
+              )}
+              <span>{meta.is_mock ? "Sample" : meta.is_stale ? "Stale" : "Live"}</span>
+            </span>
+          )}
+
           {user ? (
             <>
               <button
@@ -85,7 +137,7 @@ export function Header() {
                 aria-expanded={menuOpen}
                 title={user.full_name}
                 className={cn(
-                  "inline-flex h-8 max-w-[180px] items-center gap-1.5 rounded-md border border-[#1e2a45] bg-[#0e1628] px-2.5 text-[11px] font-medium text-slate-200 transition-colors hover:bg-[#141f38] cursor-pointer",
+                  "inline-flex h-7 max-w-[160px] shrink-0 items-center gap-1.5 rounded-md border border-[#1e2a45] bg-[#0e1628] px-2 text-[11px] font-medium text-slate-200 transition-colors hover:bg-[#141f38] cursor-pointer whitespace-nowrap",
                   menuOpen && "border-sky-500/50 bg-[#141f38]"
                 )}
               >
@@ -103,12 +155,25 @@ export function Header() {
                 <div
                   role="menu"
                   aria-label="User menu"
-                  className="absolute right-0 top-full z-50 mt-1.5 w-56 overflow-hidden rounded-lg border border-[#1e2a45] bg-[#0e1628] py-1 shadow-lg"
+                  className="absolute right-0 top-full z-50 mt-1.5 w-60 overflow-hidden rounded-lg border border-[#1e2a45] bg-[#0e1628] py-1 shadow-lg"
                 >
                   <div className="border-b border-[#1e2a45] px-3 py-2">
                     <div className="truncate text-xs font-semibold text-white">{user.full_name}</div>
                     {user.email && (
                       <div className="truncate text-[10px] text-slate-400">{user.email}</div>
+                    )}
+                    {meta && (
+                      <div className="mt-1 flex items-center gap-1 text-[9.5px] font-mono text-slate-400">
+                        <span
+                          className={cn(
+                            "h-1.5 w-1.5 rounded-full shrink-0",
+                            meta.is_mock ? "bg-amber-400" : "bg-emerald-400"
+                          )}
+                        />
+                        <span className="truncate">
+                          {meta.data_source} • {meta.market_session.exchange_time}
+                        </span>
+                      </div>
                     )}
                   </div>
 
@@ -190,54 +255,13 @@ export function Header() {
             </>
           ) : (
             <Link href="/login" className="shrink-0 pl-1">
-              <Button variant="default" size="sm" className="h-8 whitespace-nowrap">
+              <Button variant="default" size="sm" className="h-7 whitespace-nowrap">
                 Sign In
               </Button>
             </Link>
           )}
         </div>
       </div>
-
-      {/* Row 2: Dedicated live index ticker strip (never overlaps controls) */}
-      {liveTickers.length > 0 && (
-        <div className="hidden sm:flex h-7 items-center justify-between gap-3 border-t border-[#1e2a45] bg-[#0a1222] px-2.5 lg:px-3">
-          <div className="flex min-w-0 items-center gap-4 overflow-x-auto">
-            {liveTickers.slice(0, 5).map((t, idx) => (
-              <React.Fragment key={t.symbol}>
-                {idx > 0 && (
-                  <span className="h-3.5 border-l border-[#1e2a45] shrink-0" aria-hidden="true" />
-                )}
-                <div className="flex shrink-0 items-center gap-2 text-[11px] tabular-nums whitespace-nowrap">
-                  <span className="font-semibold tracking-tight text-slate-300">{t.symbol}</span>
-                  <span className="font-medium text-slate-100">{formatNumber(t.spot_price, 1)}</span>
-                  <span
-                    className={cn(
-                      "rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none",
-                      t.change > 0
-                        ? "bg-emerald-500/10 text-emerald-400"
-                        : t.change < 0
-                        ? "bg-rose-500/10 text-rose-400"
-                        : "bg-slate-500/10 text-slate-400"
-                    )}
-                  >
-                    {formatPercent(t.change_pct)}
-                  </span>
-                </div>
-              </React.Fragment>
-            ))}
-          </div>
-
-          <div className="hidden md:flex shrink-0 items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-slate-500 whitespace-nowrap">
-            <span
-              className={cn(
-                "h-1.5 w-1.5 rounded-full",
-                meta?.is_mock ? "bg-amber-400" : "bg-emerald-400"
-              )}
-            />
-            <span>{meta?.is_mock ? "Sample Index Feed" : "Live Index Feed"}</span>
-          </div>
-        </div>
-      )}
     </header>
   );
 }

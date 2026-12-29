@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DataMeta } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface MoverRow {
   index: number;
@@ -117,10 +118,10 @@ function MoversTableCard({ title, rows, isGain }: { title: string; rows: MoverRo
               <th className="px-2 py-2 text-center">Chart</th>
               <th className="px-2 py-2 text-right">LTP</th>
               <th className="px-2 py-2 text-right whitespace-nowrap">LTP Chng. %</th>
-              <th className="px-2 py-2 text-right whitespace-nowrap">OI Chng. %</th>
+              <th className="px-2 py-2 text-right whitespace-nowrap">SP Chng. %</th>
               <th className="px-2 py-2 text-center whitespace-nowrap">Min. B.O. Days</th>
               <th className="px-2 py-2 text-center">O=H/L</th>
-              <th className="px-2.5 py-2 text-center">Oi Int.</th>
+              <th className="px-2.5 py-2 text-center">Sp Int.</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#1e2a45]/60">
@@ -184,16 +185,16 @@ function MoversTableCard({ title, rows, isGain }: { title: string; rows: MoverRo
 
 export function MarketMoversView() {
   const { setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [asset, setAsset] = useState("ALL");
   const [expiryType, setExpiryType] = useState<"current" | "next">("current");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState({
-    mode: "live" as "live" | "historical",
+    mode: getDefaultMarketMode(),
     asset: "ALL",
     expiryType: "current" as "current" | "next",
-    date: new Date().toISOString().slice(0, 10),
+    date: getDefaultTradingDate(),
     search: "",
     nonce: 0,
   });
@@ -324,7 +325,7 @@ export function MarketMoversView() {
                       <th className="px-2 py-2 text-center">Min. B.O.</th>
                       <th className="px-2 py-2 text-right">LTP</th>
                       <th className="px-2 py-2 text-right">% LTP Chg.</th>
-                      <th className="px-2.5 py-2 text-center">OI</th>
+                      <th className="px-2.5 py-2 text-center">SP</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#1e2a45]/60">

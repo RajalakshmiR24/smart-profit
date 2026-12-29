@@ -25,11 +25,13 @@ export function FuturesNameSelect({
   value,
   onChange,
   className = "w-full",
+  placeholder = "Please select a name",
 }: {
   id?: string;
   value: string;
   onChange: (value: string) => void;
   className?: string;
+  placeholder?: string;
 }) {
   const { instruments } = useMarket();
   const indices = instruments.filter((i) => i.instrument_type === "INDEX");
@@ -46,7 +48,7 @@ export function FuturesNameSelect({
       onChange={(e) => onChange(e.target.value)}
     >
       <option value="" disabled className="bg-[#0e1628]">
-        Please select a futures name
+        {placeholder}
       </option>
       <optgroup label="Index" className="bg-[#0e1628] font-semibold">
         {indexOptions.map((sym) => (

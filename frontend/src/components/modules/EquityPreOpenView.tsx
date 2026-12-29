@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DashboardSummary, DataMeta } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface PreOpenRow {
   name: string;
@@ -245,12 +246,12 @@ function PreOpenCard({
 
 export function EquityPreOpenView() {
   const { setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [indicesFilter, setIndicesFilter] = useState("all");
   const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState({
-    mode: "live" as "live" | "historical",
+    mode: getDefaultMarketMode(),
     date: "",
     search: "",
     tick: 0,

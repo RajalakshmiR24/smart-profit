@@ -68,10 +68,10 @@ export default function HistoricalDataPage() {
       { key: "low", label: "Low", align: "right", render: (r) => formatNumber(r.low) },
       { key: "close", label: "Close", align: "right", sortable: true, sortValue: (r) => r.close, render: (r) => <span className="font-semibold text-white">{formatNumber(r.close)}</span> },
       { key: "volume", label: "Volume", align: "right", sortable: true, sortValue: (r) => r.volume, render: (r) => formatCompact(r.volume) },
-      { key: "call_oi", label: "Call OI", align: "right", render: (r) => <span className="text-rose-300">{formatCompact(r.call_oi)}</span> },
-      { key: "put_oi", label: "Put OI", align: "right", render: (r) => <span className="text-emerald-300">{formatCompact(r.put_oi)}</span> },
-      { key: "futures_oi", label: "Futures OI", align: "right", render: (r) => formatCompact(r.futures_oi) },
-      { key: "oi_diff", label: "OI Diff", align: "right", render: (r) => <span className={cn(trendColorClass(r.oi_diff))}>{formatSignedCompact(r.oi_diff)}</span> },
+      { key: "call_oi", label: "Call SP", align: "right", render: (r) => <span className="text-rose-300">{formatCompact(r.call_oi)}</span> },
+      { key: "put_oi", label: "Put SP", align: "right", render: (r) => <span className="text-emerald-300">{formatCompact(r.put_oi)}</span> },
+      { key: "futures_oi", label: "Futures SP", align: "right", render: (r) => formatCompact(r.futures_oi) },
+      { key: "oi_diff", label: "SP Diff", align: "right", render: (r) => <span className={cn(trendColorClass(r.oi_diff))}>{formatSignedCompact(r.oi_diff)}</span> },
       { key: "pcr", label: "PCR", align: "right", sortable: true, sortValue: (r) => r.pcr, render: (r) => r.pcr.toFixed(2) },
     ],
     []
@@ -83,7 +83,7 @@ export default function HistoricalDataPage() {
         <div>
           <h1 className="text-lg font-bold tracking-tight text-white">Historical Data — {instrument}</h1>
           <p className="text-xs text-slate-400">
-            Review historical OI, option chain, futures positioning, and OHLC bars by date and interval
+            Review historical SP, option chain, futures positioning, and OHLC bars by date and interval
           </p>
         </div>
 
@@ -99,7 +99,7 @@ export default function HistoricalDataPage() {
             value={datasetType}
             onChange={setDatasetType}
             items={[
-              { value: "oi", label: "Historical OI" },
+              { value: "oi", label: "Historical SP" },
               { value: "option_chain", label: "Option Chain" },
               { value: "futures", label: "Futures" },
               { value: "premium", label: "Premium" },
@@ -148,7 +148,7 @@ export default function HistoricalDataPage() {
               />
             </DashboardCard>
 
-            <DashboardCard title="Historical Call vs Put OI">
+            <DashboardCard title="Historical Call vs Put SP">
               <OITrendChart
                 data={data.records.map((r) => ({
                   time: r.time,

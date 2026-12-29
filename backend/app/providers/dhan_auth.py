@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import logging
 import struct
 import time
 from typing import Any
@@ -20,6 +21,7 @@ import httpx
 
 from app.core.errors import AppError
 
+logger = logging.getLogger(__name__)
 DHAN_AUTH_BASE_URL = "https://auth.dhan.co"
 
 
@@ -50,8 +52,10 @@ def _extract_token(payload: dict[str, Any]) -> tuple[str | None, str | None]:
     token = (
         payload.get("accessToken")
         or payload.get("access_token")
+        or payload.get("token")
         or data.get("accessToken")
         or data.get("access_token")
+        or data.get("token")
     )
     expiry = (
         payload.get("expiryTime")
@@ -60,6 +64,28 @@ def _extract_token(payload: dict[str, Any]) -> tuple[str | None, str | None]:
         or data.get("expiry_time")
     )
     return (str(token).strip() if token else None, str(expiry).strip() if expiry else None)
+
+
+def _extract_dhan_error_summary(payload: dict[str, Any]) -> str:
+    """Safely extract Dhan's error reason without ever echoing credentials."""
+    if not isinstance(payload, dict):
+        return ""
+    status = payload.get("status")
+    msg = (
+        payload.get("errorMessage")
+        or payload.get("message")
+        or payload.get("remarks")
+        or payload.get("error")
+        or payload.get("detail")
+    )
+    if isinstance(msg, dict):
+        msg = msg.get("error_message") or msg.get("message") or str(msg)
+    code = payload.get("errorCode") or payload.get("errorType")
+    parts = [str(p).strip() for p in (status, code, msg) if p]
+    if parts:
+        return " | ".join(parts)
+    keys = ", ".join(sorted(payload.keys()))
+    return f"keys: {keys}" if keys else ""
 
 
 def renew_dhan_access_token(
@@ -105,8 +131,11 @@ def renew_dhan_access_token(
 
     new_token, expiry = _extract_token(payload)
     if not new_token:
+        summary = _extract_dhan_error_summary(payload)
+        logger.warning("Dhan RenewToken response missing accessToken (%s)", summary)
+        detail = f" ({summary})" if summary else ""
         raise AppError(
-            "Dhan RenewToken did not return a new access token.",
+            f"Dhan RenewToken did not return a new access token{detail}.",
             status_code=502,
             code="DHAN_RENEW_BAD_RESPONSE",
         )
@@ -159,8 +188,12 @@ def generate_dhan_access_token_with_totp(
 
     new_token, expiry = _extract_token(payload)
     if not new_token:
+        summary = _extract_dhan_error_summary(payload)
+        logger.warning("Dhan TOTP response missing accessToken (%s)", summary)
+        detail = f" ({summary})" if summary else ""
         raise AppError(
-            "Dhan TOTP auth succeeded without returning an access token.",
+            f"Dhan TOTP auth did not return an access token{detail}. "
+            "Check your Client ID, 6-digit PIN, Base32 TOTP secret, and system clock.",
             status_code=502,
             code="DHAN_TOTP_BAD_RESPONSE",
         )

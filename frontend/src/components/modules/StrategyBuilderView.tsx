@@ -18,6 +18,7 @@ import { useMarket } from "@/context/MarketContext";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Select } from "@/components/ui/select";
+import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/format";
@@ -359,12 +360,7 @@ export function StrategyBuilderView() {
 
           <div className="w-48">
             <label htmlFor="sb-asset" className="mb-1.5 block text-[11px] font-medium text-slate-400">Select Asset</label>
-            <Select id="sb-asset" className="w-full" value={asset} onChange={(e) => { setLoading(true); setAsset(e.target.value); }}>
-              <option value="NIFTY" className="bg-[#0e1628]">NIFTY</option>
-              <option value="BANKNIFTY" className="bg-[#0e1628]">BANKNIFTY</option>
-              <option value="FINNIFTY" className="bg-[#0e1628]">FINNIFTY</option>
-              <option value="MIDCPNIFTY" className="bg-[#0e1628]">MIDCPNIFTY</option>
-            </Select>
+            <FuturesNameSelect id="sb-asset" value={asset} onChange={(val) => { setLoading(true); setAsset(val); }} />
           </div>
 
           <div className="w-48">

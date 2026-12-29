@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { formatCompact, formatNumber, formatPercent } from "@/lib/format";
 import type { DataMeta } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface BuzzItem {
   symbol: string;
@@ -91,15 +92,15 @@ function TreemapCell(props: CustomCellProps) {
 
 export function FuturesOIBuzzView() {
   const { setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [indexName, setIndexName] = useState("NIFTY50");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [search, setSearch] = useState("");
 
   const [query, setQuery] = useState({
-    mode: "live" as "live" | "historical",
+    mode: getDefaultMarketMode(),
     index: "NIFTY50",
-    date: new Date().toISOString().slice(0, 10),
+    date: getDefaultTradingDate(),
     search: "",
     nonce: 0,
   });
@@ -124,7 +125,7 @@ export function FuturesOIBuzzView() {
         setMeta(res.meta);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load Futures OI Buzz.");
+        if (active) setError(err instanceof Error ? err.message : "Failed to load Futures SP Buzz.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -143,7 +144,7 @@ export function FuturesOIBuzzView() {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
-        <h1 className="font-semibold text-white">Oi Buzz</h1>
+        <h1 className="font-semibold text-white">Sp Buzz</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Futures Analysis</span>
       </div>
@@ -208,7 +209,7 @@ export function FuturesOIBuzzView() {
       ) : (
         <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-100">Oi Buzz (Change in % wise)</h2>
+            <h2 className="text-sm font-semibold text-slate-100">Sp Buzz (Change in % wise)</h2>
             <div className="text-sm font-bold text-amber-300 tabular-nums">
               Advance: <span className="text-emerald-400">{data.advances}</span> / Decline:{" "}
               <span className="text-rose-400">{data.declines}</span>
@@ -235,7 +236,7 @@ export function FuturesOIBuzzView() {
                           Price Chg: {formatPercent(item.change_pct)}
                         </div>
                         <div className="text-slate-300">LTP: ₹{formatNumber(item.ltp)}</div>
-                        <div className="text-slate-300">OI Chg: {formatPercent(item.oi_change_pct)}</div>
+                        <div className="text-slate-300">SP Chg: {formatPercent(item.oi_change_pct)}</div>
                         <div className="text-slate-400">Vol: {formatCompact(item.volume)}</div>
                         <div className="text-sky-300">{item.buildup_type}</div>
                       </div>

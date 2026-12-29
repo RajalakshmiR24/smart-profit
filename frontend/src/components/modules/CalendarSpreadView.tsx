@@ -33,6 +33,7 @@ import { calcEMA, calcVWAP, type OHLCVBar } from "@/lib/indicators";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { OptionStrikeAnalysisResponse } from "@/components/modules/OptionsOIAnalysisView";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface CalendarLeg {
   id: string;
@@ -59,9 +60,9 @@ export function CalendarSpreadView() {
   const chartApiRef = useRef<IChartApi | null>(null);
   const nextLegIdRef = useRef(1);
 
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState("BANKNIFTY");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [interval, setInterval] = useState("5m");
 
   const [availableExpiries, setAvailableExpiries] = useState<string[]>([]);

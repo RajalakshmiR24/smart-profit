@@ -41,17 +41,23 @@ function buildCatalog(instruments: InstrumentItem[]): SymbolSearchItem[] {
           { symbol: "NIFTY", name: "NIFTY 50", exchange: "NSE" },
           { symbol: "FINNIFTY", name: "NIFTY FIN SERVICE", exchange: "NSE" },
           { symbol: "MIDCPNIFTY", name: "NIFTY MID SELECT", exchange: "NSE" },
+          { symbol: "NIFTYNXT50", name: "NIFTY NEXT 50", exchange: "NSE" },
+          { symbol: "SENSEX", name: "BSE SENSEX", exchange: "BSE" },
+          { symbol: "SENSEX50", name: "BSE SENSEX 50", exchange: "BSE" },
+          { symbol: "BANKEX", name: "BSE BANKEX", exchange: "BSE" },
+          { symbol: "FOCIT", name: "BSE FOCUSED IT", exchange: "BSE" },
         ];
 
-  // Futures series (-I, -II, -III) for each index
+  // Futures series (-I, -II, -III) for each index (preserves NSE / BSE exchange)
   for (const idx of idxSource) {
+    const ex = (idx.exchange || "NSE").toUpperCase();
     roman.forEach((suf, i) => {
       items.push({
         displaySymbol: `${idx.symbol}-${suf}`,
         apiSymbol: idx.symbol,
         description: `${idx.symbol}${monthLabels[i]}FUT`,
         category: "futures",
-        exchange: "NSE",
+        exchange: ex,
       });
     });
   }
@@ -63,7 +69,7 @@ function buildCatalog(instruments: InstrumentItem[]): SymbolSearchItem[] {
       apiSymbol: idx.symbol,
       description: `${idx.name} Spot Index`,
       category: "index",
-      exchange: "NSE",
+      exchange: (idx.exchange || "NSE").toUpperCase(),
     });
   }
   items.push({
@@ -74,11 +80,13 @@ function buildCatalog(instruments: InstrumentItem[]): SymbolSearchItem[] {
     exchange: "NSE",
   });
 
-  // Key Options contracts
-  const optSpecs: Array<{ sym: string; strikes: number[] }> = [
-    { sym: "BANKNIFTY", strikes: [62500, 63000, 63500, 52400, 52500] },
-    { sym: "NIFTY", strikes: [24600, 24700, 25300, 25400] },
-    { sym: "FINNIFTY", strikes: [23800, 23900, 24000] },
+  // Key Options contracts (NSE + BSE)
+  const optSpecs: Array<{ sym: string; exchange: string; strikes: number[] }> = [
+    { sym: "BANKNIFTY", exchange: "NSE", strikes: [62500, 63000, 63500, 52400, 52500] },
+    { sym: "NIFTY", exchange: "NSE", strikes: [24600, 24700, 25300, 25400] },
+    { sym: "FINNIFTY", exchange: "NSE", strikes: [23800, 23900, 24000] },
+    { sym: "SENSEX", exchange: "BSE", strikes: [77000, 77500, 78000, 78500] },
+    { sym: "BANKEX", exchange: "BSE", strikes: [58000, 58500, 59000] },
   ];
   for (const spec of optSpecs) {
     for (const k of spec.strikes) {
@@ -87,14 +95,14 @@ function buildCatalog(instruments: InstrumentItem[]): SymbolSearchItem[] {
         apiSymbol: spec.sym,
         description: `${spec.sym} 29DEC ${k} CALL`,
         category: "options",
-        exchange: "NSE",
+        exchange: spec.exchange,
       });
       items.push({
         displaySymbol: `${spec.sym} ${k} PE`,
         apiSymbol: spec.sym,
         description: `${spec.sym} 29DEC ${k} PUT`,
         category: "options",
-        exchange: "NSE",
+        exchange: spec.exchange,
       });
     }
   }
@@ -119,19 +127,20 @@ function buildCatalog(instruments: InstrumentItem[]): SymbolSearchItem[] {
         ];
 
   for (const eq of eqSource) {
+    const ex = (eq.exchange || "NSE").toUpperCase();
     items.push({
       displaySymbol: eq.symbol,
       apiSymbol: eq.symbol,
       description: eq.name,
       category: "stock",
-      exchange: "NSE",
+      exchange: ex,
     });
     items.push({
       displaySymbol: `${eq.symbol}-I`,
       apiSymbol: eq.symbol,
       description: `${eq.symbol}${monthLabels[0]}FUT`,
       category: "futures",
-      exchange: "NSE",
+      exchange: ex,
     });
   }
 
@@ -412,6 +421,7 @@ export function SymbolSearchModal({
           >
             <option value="ALL">All Exchanges</option>
             <option value="NSE">NSE</option>
+            <option value="BSE">BSE</option>
           </select>
         </div>
 
@@ -506,8 +516,14 @@ export function SymbolSearchModal({
                     </span>
                     <span
                       className={cn(
-                        "w-8 text-right text-[11px] font-semibold",
-                        isLight ? "text-slate-700" : "text-slate-300"
+                        "rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide",
+                        item.exchange === "BSE"
+                          ? isLight
+                            ? "bg-orange-50 text-orange-700"
+                            : "bg-orange-500/15 text-orange-300"
+                          : isLight
+                          ? "bg-slate-100 text-slate-700"
+                          : "bg-slate-500/15 text-slate-300"
                       )}
                     >
                       {item.exchange}

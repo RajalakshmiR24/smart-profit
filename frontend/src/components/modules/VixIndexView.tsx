@@ -19,6 +19,7 @@ import { ErrorState } from "@/components/common/ErrorState";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import type { DataMeta } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface VixPoint {
   time: string;
@@ -149,9 +150,9 @@ function DualAxisVixChart({
 
 export function VixIndexView() {
   const { setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [query, setQuery] = useState({ mode: "live" as "live" | "historical", date: "", tick: 0 });
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
+  const [query, setQuery] = useState({ mode: getDefaultMarketMode(), date: "", tick: 0 });
   const [data, setData] = useState<VixResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

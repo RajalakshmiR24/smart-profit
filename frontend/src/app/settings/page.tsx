@@ -10,6 +10,7 @@ import { DashboardCard } from "@/components/common/DashboardCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import { Badge } from "@/components/ui/badge";
 import type { ProviderHealth, UserPreference } from "@/types/market";
 
@@ -222,7 +223,7 @@ export default function SettingsPage() {
       {/* DhanHQ v2 Live Data Connection */}
       <DashboardCard
         title="Dhan Live Data Connection (DhanHQ v2 API)"
-        subtitle="Connect your own Dhan Client ID & Access Token to stream live NSE quotes, Option Chain, OI, and Paper Trading prices"
+        subtitle="Connect your own Dhan Client ID & Access Token to stream live NSE quotes, Option Chain, SP, and Paper Trading prices"
         action={
           health ? (
             <Badge variant={health.provider === "DHAN_LIVE" ? "bull" : "warn"}>
@@ -472,16 +473,10 @@ export default function SettingsPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <label className="mb-1 block text-xs text-slate-300">Default Instrument</label>
-                <Select
-                  className="w-full"
+                <FuturesNameSelect
                   value={prefs.default_instrument}
-                  onChange={(e) => setPrefs({ ...prefs, default_instrument: e.target.value })}
-                >
-                  <option value="NIFTY" className="bg-[#0e1628]">NIFTY</option>
-                  <option value="BANKNIFTY" className="bg-[#0e1628]">BANKNIFTY</option>
-                  <option value="FINNIFTY" className="bg-[#0e1628]">FINNIFTY</option>
-                  <option value="MIDCPNIFTY" className="bg-[#0e1628]">MIDCPNIFTY</option>
-                </Select>
+                  onChange={(val) => setPrefs({ ...prefs, default_instrument: val })}
+                />
               </div>
 
               <div>
@@ -509,7 +504,7 @@ export default function SettingsPage() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs text-slate-300">Big OI Alert Threshold (%)</label>
+                <label className="mb-1 block text-xs text-slate-300">Big SP Alert Threshold (%)</label>
                 <Input
                   type="number"
                   min={1}

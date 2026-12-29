@@ -81,7 +81,7 @@ export default function AdvancedAnalyticsPage() {
         <div>
           <h1 className="text-lg font-bold tracking-tight text-white">Advanced Analytics — {data.symbol}</h1>
           <p className="text-xs text-slate-400">
-            Straddle/Strangle charts, Participant-wise OI, FII/DII flows, EOD OI Analyzer, Active Strike IV & Market Breadth
+            Straddle/Strangle charts, Participant-wise SP, FII/DII flows, EOD SP Analyzer, Active Strike IV & Market Breadth
           </p>
         </div>
 
@@ -90,9 +90,9 @@ export default function AdvancedAnalyticsPage() {
           onChange={setTab}
           items={[
             { value: "straddle", label: "Straddle / Strangle" },
-            { value: "participants", label: "Participant OI" },
+            { value: "participants", label: "Participant SP" },
             { value: "fii_dii", label: "FII / DII" },
-            { value: "eod", label: "EOD OI Buzz" },
+            { value: "eod", label: "EOD SP Buzz" },
             { value: "iv", label: "Active Strike IV" },
             { value: "breadth", label: "Market Breadth" },
           ]}
@@ -190,14 +190,14 @@ export default function AdvancedAnalyticsPage() {
       )}
 
       {tab === "eod" && (
-        <DashboardCard title="EOD OI Analyzer & Market Buzz" subtitle="Highest conviction end-of-day OI build-ups ranked by Buzz Score">
+        <DashboardCard title="EOD SP Analyzer & Market Buzz" subtitle="Highest conviction end-of-day SP build-ups ranked by Buzz Score">
           <div className="overflow-x-auto">
             <table className="w-full text-xs tabular-nums">
               <thead className="bg-[#0a1222] text-[10px] uppercase text-slate-400">
                 <tr>
                   <th className="px-3 py-2 text-left">Symbol</th>
                   <th className="px-3 py-2 text-right">Price Chg %</th>
-                  <th className="px-3 py-2 text-right">OI Chg %</th>
+                  <th className="px-3 py-2 text-right">SP Chg %</th>
                   <th className="px-3 py-2 text-right">Rollover %</th>
                   <th className="px-3 py-2 text-right">Volume</th>
                   <th className="px-3 py-2 text-right">Buzz Score</th>

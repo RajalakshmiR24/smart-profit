@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { SmartProfitLogo } from "@/components/layout/Sidebar";
+import { useTheme } from "@/context/ThemeContext";
 import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export default function LoginPage() {
   const router = useRouter();
   const { login, googleLogin } = useAuth();
+  const { theme } = useTheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
@@ -63,8 +64,12 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-[#070c18] p-4">
       <div className="w-full max-w-md rounded-xl border border-[#1e2a45] bg-[#0e1628] p-6 shadow-2xl space-y-5">
         <div className="flex flex-col items-center text-center">
-          <SmartProfitLogo />
-          <h1 className="mt-4 text-lg font-bold text-white">Sign in to Smart Profit</h1>
+          <img
+            src={theme === "light" ? "/smart-profit-logo-light.png" : "/smart-profit-logo.png"}
+            alt="Smart Profit Algo Trading"
+            className="h-24 w-auto object-contain"
+          />
+          <h1 className="mt-3 text-lg font-bold text-white">Sign in to Smart Profit</h1>
           <p className="mt-1 text-xs text-slate-400">
             Access personalized watchlists, paper trading desk, and terminal preferences
           </p>

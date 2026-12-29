@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { DataMeta } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 interface BankCell {
   price_pct: number;
@@ -57,12 +58,12 @@ function FlagBox({ flag }: { flag: BankCell["flag"] }) {
 
 export function BanksAnalysisView() {
   const { setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [interval, setInterval] = useState("5m");
   const [query, setQuery] = useState({
-    mode: "live" as "live" | "historical",
-    date: new Date().toISOString().slice(0, 10),
+    mode: getDefaultMarketMode(),
+    date: getDefaultTradingDate(),
     interval: "5m",
     nonce: 0,
   });
@@ -179,7 +180,7 @@ export function BanksAnalysisView() {
                     <th key={bank.key} className="px-2.5 py-3 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1">
                         {bank.label}
-                        <span title="Format: (Price Chg % / OI Chg %) Build-up Flag">
+                        <span title="Format: (Price Chg % / SP Chg %) Build-up Flag">
                           <Info className="h-3 w-3 text-slate-500" />
                         </span>
                       </span>

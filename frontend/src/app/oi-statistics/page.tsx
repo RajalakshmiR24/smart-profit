@@ -19,16 +19,18 @@ import { useMarket } from "@/context/MarketContext";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Select } from "@/components/ui/select";
+import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import { Input } from "@/components/ui/input";
 import { formatCompact, formatNumber } from "@/lib/format";
 import type { OIStatsResponse, TrendingOIResponse } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 export default function OIStatisticsPage() {
   const { instruments, setMeta, refreshTick } = useMarket();
 
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState("BANKNIFTY");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [expiry, setExpiry] = useState("");
   const [period, setPeriod] = useState("Full day");
   const [showChgOi, setShowChgOi] = useState(false);
@@ -63,7 +65,7 @@ export default function OIStatisticsPage() {
         setExpiry((prev) => prev || s.expiry);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load OI Statistics.");
+        if (active) setError(err instanceof Error ? err.message : "Failed to load SP Statistics.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -86,7 +88,7 @@ export default function OIStatisticsPage() {
   const cumulativeData = stats
     ? [
         {
-          label: showChgOi ? "Chg. in OI" : "OI",
+          label: showChgOi ? "Chg. in SP" : "SP",
           call_oi: showChgOi ? stats.total_call_oi_change : stats.total_call_oi,
           put_oi: showChgOi ? stats.total_put_oi_change : stats.total_put_oi,
         },
@@ -101,9 +103,9 @@ export default function OIStatisticsPage() {
 
   return (
     <div className="space-y-2">
-      {/* Breadcrumb header matching "Oi Stats | Options Analysis" */}
+      {/* Breadcrumb header matching "Sp Stats | Options Analysis" */}
       <div className="flex items-center gap-2 text-sm">
-        <h1 className="font-semibold text-white">Oi Stats</h1>
+        <h1 className="font-semibold text-white">Sp Stats</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Options Analysis</span>
       </div>
@@ -144,12 +146,7 @@ export default function OIStatisticsPage() {
             <label htmlFor="ois-symbol" className="mb-1.5 block text-[11px] font-medium text-slate-400">
               Select Name
             </label>
-            <Select id="ois-symbol" className="w-full" value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-              <option value="NIFTY" className="bg-[#0e1628]">NIFTY</option>
-              <option value="BANKNIFTY" className="bg-[#0e1628]">BANKNIFTY</option>
-              <option value="FINNIFTY" className="bg-[#0e1628]">FINNIFTY</option>
-              <option value="MIDCPNIFTY" className="bg-[#0e1628]">MIDCPNIFTY</option>
-            </Select>
+            <FuturesNameSelect id="ois-symbol" value={symbol} onChange={setSymbol} />
           </div>
 
           <div className="lg:col-span-2">
@@ -205,7 +202,7 @@ export default function OIStatisticsPage() {
                 onChange={(e) => setShowChgOi(e.target.checked)}
                 className="accent-[#e53924]"
               />
-              <span>Show Chg. in OI</span>
+              <span>Show Chg. in SP</span>
             </label>
           </div>
         </div>
@@ -226,7 +223,7 @@ export default function OIStatisticsPage() {
         <LoadingSkeleton rows={10} />
       ) : error || !stats ? (
         <ErrorState
-          message={error || "No OI Statistics available."}
+          message={error || "No SP Statistics available."}
           onRetry={() => setQuery((q) => ({ ...q, nonce: Date.now() }))}
         />
       ) : (
@@ -236,7 +233,7 @@ export default function OIStatisticsPage() {
             {/* Cumulative OI Card */}
             <div className="relative rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm xl:col-span-3">
               <h2 className="mb-3 text-center text-sm font-semibold text-rose-400">
-                {showChgOi ? "Cumulative Chg. OI" : "Cumulative OI"}
+                {showChgOi ? "Cumulative Chg. SP" : "Cumulative SP"}
               </h2>
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-10 select-none">
                 <span className="text-xl font-extrabold text-slate-400">Smart Profit</span>
@@ -252,8 +249,8 @@ export default function OIStatisticsPage() {
                       formatter={(val: number, name: string) => [val.toLocaleString("en-IN"), name]}
                     />
                     <Legend wrapperStyle={{ fontSize: "11px" }} />
-                    <Bar dataKey="call_oi" name="Call OI" fill="#4caf50" radius={[2, 2, 0, 0]} maxBarSize={72} />
-                    <Bar dataKey="put_oi" name="Put OI" fill="#d92b2b" radius={[2, 2, 0, 0]} maxBarSize={72} />
+                    <Bar dataKey="call_oi" name="Call SP" fill="#4caf50" radius={[2, 2, 0, 0]} maxBarSize={72} />
+                    <Bar dataKey="put_oi" name="Put SP" fill="#d92b2b" radius={[2, 2, 0, 0]} maxBarSize={72} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -262,7 +259,7 @@ export default function OIStatisticsPage() {
             {/* Individual OI Card */}
             <div className="relative rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm xl:col-span-9">
               <h2 className="mb-3 text-center text-sm font-semibold text-rose-400">
-                {showChgOi ? "Individual Chg. in OI" : "Individual OI"}
+                {showChgOi ? "Individual Chg. in SP" : "Individual SP"}
               </h2>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center opacity-10 select-none">
                 <span className="text-2xl font-extrabold text-slate-400">Smart Profit</span>
@@ -289,14 +286,14 @@ export default function OIStatisticsPage() {
                     )}
                     <Bar
                       dataKey={showChgOi ? "call_oi_change" : "call_oi"}
-                      name="Call OI"
+                      name="Call SP"
                       fill="#4caf50"
                       radius={[2, 2, 0, 0]}
                       maxBarSize={14}
                     />
                     <Bar
                       dataKey={showChgOi ? "put_oi_change" : "put_oi"}
-                      name="Put OI"
+                      name="Put SP"
                       fill="#d92b2b"
                       radius={[2, 2, 0, 0]}
                       maxBarSize={14}

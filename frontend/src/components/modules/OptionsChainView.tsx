@@ -7,10 +7,12 @@ import { useMarket } from "@/context/MarketContext";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Select } from "@/components/ui/select";
+import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { OptionChainResponse } from "@/types/market";
+import { getDefaultMarketMode, getDefaultTradingDate } from "@/lib/marketMode";
 
 function ChainFlag({ buildup }: { buildup: string }) {
   const low = buildup.toLowerCase();
@@ -28,9 +30,9 @@ function ChainFlag({ buildup }: { buildup: string }) {
 
 export function OptionsChainView() {
   const { instruments, setMeta, refreshTick } = useMarket();
-  const [mode, setMode] = useState<"live" | "historical">("live");
+  const [mode, setMode] = useState<"live" | "historical">(getDefaultMarketMode);
   const [symbol, setSymbol] = useState("BANKNIFTY");
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(getDefaultTradingDate);
   const [expiry, setExpiry] = useState("");
   const [interval, setInterval] = useState("Full Day");
   const [showColMenu, setShowColMenu] = useState(false);
@@ -109,12 +111,7 @@ export function OptionsChainView() {
 
           <div className="lg:col-span-2">
             <label className="mb-1.5 block text-[11px] font-medium text-slate-400">Select Name</label>
-            <Select className="w-full" value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-              <option value="NIFTY" className="bg-[#0e1628]">NIFTY</option>
-              <option value="BANKNIFTY" className="bg-[#0e1628]">BANKNIFTY</option>
-              <option value="FINNIFTY" className="bg-[#0e1628]">FINNIFTY</option>
-              <option value="MIDCPNIFTY" className="bg-[#0e1628]">MIDCPNIFTY</option>
-            </Select>
+            <FuturesNameSelect value={symbol} onChange={setSymbol} />
           </div>
 
           <div className="lg:col-span-2">
@@ -155,8 +152,8 @@ export function OptionsChainView() {
             {showColMenu && (
               <div className="absolute right-0 top-9 z-40 w-44 rounded-md border border-[#2a3b60] bg-[#0e1628] p-2 shadow-xl space-y-1 text-xs">
                 {([
-                  ["oiInt", "OI Int. Badges"],
-                  ["oiPct", "OI % Column"],
+                  ["oiInt", "SP Int. Badges"],
+                  ["oiPct", "SP % Column"],
                   ["iv", "IV Column"],
                   ["pcr", "PCR Ratio Column"],
                 ] as const).map(([key, label]) => (
@@ -210,10 +207,10 @@ export function OptionsChainView() {
                   </th>
                 </tr>
                 <tr className="bg-[#0a1222] text-[10px] font-semibold text-slate-400 border-b border-[#1e2a45]">
-                  {cols.oiInt && <th className="px-1.5 py-2 text-center">OI Int.</th>}
-                  {cols.oiPct && <th className="px-1.5 py-2 text-right">OI %</th>}
-                  <th className="px-2 py-2 text-right">OI</th>
-                  <th className="px-2 py-2 text-right">OI Chng.</th>
+                  {cols.oiInt && <th className="px-1.5 py-2 text-center">SP Int.</th>}
+                  {cols.oiPct && <th className="px-1.5 py-2 text-right">SP %</th>}
+                  <th className="px-2 py-2 text-right">SP</th>
+                  <th className="px-2 py-2 text-right">SP Chng.</th>
                   {cols.iv && <th className="px-1.5 py-2 text-right">IV</th>}
                   <th className="px-2 py-2 text-right">LTP</th>
                   <th className="px-1.5 py-2 text-right">LTP %</th>
@@ -225,10 +222,10 @@ export function OptionsChainView() {
                   <th className="px-1.5 py-2 text-left">LTP %</th>
                   <th className="px-2 py-2 text-left">LTP</th>
                   {cols.iv && <th className="px-1.5 py-2 text-left">IV</th>}
-                  <th className="px-2 py-2 text-left">OI Chng.</th>
-                  <th className="px-2 py-2 text-left">OI</th>
-                  {cols.oiPct && <th className="px-1.5 py-2 text-left">OI %</th>}
-                  {cols.oiInt && <th className="px-1.5 py-2 text-center">OI Int.</th>}
+                  <th className="px-2 py-2 text-left">SP Chng.</th>
+                  <th className="px-2 py-2 text-left">SP</th>
+                  {cols.oiPct && <th className="px-1.5 py-2 text-left">SP %</th>}
+                  {cols.oiInt && <th className="px-1.5 py-2 text-center">SP Int.</th>}
                   {cols.pcr && <th className="px-2 py-2 text-right">PCR Ratio</th>}
                 </tr>
               </thead>

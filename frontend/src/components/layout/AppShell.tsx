@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
-import { DataSourceBanner } from "@/components/market/DataSourceBanner";
 import { useAuth } from "@/context/AuthContext";
 import { useMarket } from "@/context/MarketContext";
 import { cn } from "@/lib/utils";
@@ -14,14 +13,18 @@ function AuthGateScreen({ message }: { message: string }) {
   return (
     <div className="flex h-screen w-full flex-col items-center justify-center gap-3 bg-[#070c18] text-slate-300">
       <div className="flex items-center gap-2.5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-rose-500 to-rose-600 text-sm font-bold text-white shadow">
-          SP
-        </div>
+        <img
+          src="/smart-profit-icon.png"
+          alt="Smart Profit"
+          className="h-10 w-10 object-contain"
+        />
         <div className="leading-tight">
-          <div className="text-sm font-bold text-white">
-            Smart<span className="text-rose-500">Profit</span>
+          <div className="text-sm font-extrabold text-white">
+            Smart<span className="bg-gradient-to-r from-rose-500 to-orange-400 bg-clip-text text-transparent">Profit</span>
           </div>
-          <div className="text-[10px] tracking-wider text-slate-400">OI ANALYTICS</div>
+          <div className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+            Algo Trading
+          </div>
         </div>
       </div>
       <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -36,7 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
-  const { meta, sidebarCollapsed } = useMarket();
+  const { sidebarCollapsed } = useMarket();
   const isAuthPage = pathname === "/login" || pathname === "/register";
 
   useEffect(() => {
@@ -81,9 +84,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       >
         <Header />
-        <div className="shrink-0">
-          <DataSourceBanner meta={meta} />
-        </div>
         <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
           <div className="px-2 py-2 lg:px-2.5 lg:py-2 w-full">
             {children}
