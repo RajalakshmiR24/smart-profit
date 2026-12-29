@@ -7,8 +7,11 @@ import {
   CrosshairMode,
   LineStyle,
   PriceScaleMode,
+  TickMarkType,
   type IChartApi,
+  type ISeriesApi,
   type SeriesMarker,
+  type SeriesType,
   type Time,
 } from "lightweight-charts";
 import Link from "next/link";
@@ -27,14 +30,11 @@ import {
   Lock,
   Magnet,
   Maximize2,
-  Minus,
   MousePointer2,
   Pencil,
-  RefreshCw,
   Redo2,
   Ruler,
   Save,
-  Settings2,
   SlidersHorizontal,
   Trash2,
   TrendingUp,
@@ -64,6 +64,7 @@ import { Select } from "@/components/ui/select";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
 import { formatCompact, formatNumber } from "@/lib/format";
+import { createIstChartLocalization, formatChartTickMark } from "@/lib/chartTime";
 import { cn } from "@/lib/utils";
 import type { DataMeta } from "@/types/market";
 
@@ -116,7 +117,7 @@ const DRAWING_TOOLS = [
 
 export function AdvanceChartView({
   defaultSymbol = "NIFTY",
-  defaultInterval = "3m",
+  defaultInterval = "5m",
   compact = false,
   hideBreadcrumb = false,
   storageKey = "sp_advance_chart_layout",
@@ -127,7 +128,7 @@ export function AdvanceChartView({
   hideBreadcrumb?: boolean;
   storageKey?: string;
 } = {}) {
-  const { setMeta } = useMarket();
+  const { setMeta, refreshTick } = useMarket();
   const { theme } = useTheme();
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const priceRef = useRef<HTMLDivElement | null>(null);
@@ -151,7 +152,7 @@ export function AdvanceChartView({
   const [showSymbolSearch, setShowSymbolSearch] = useState(false);
   const [symbolSearchSeed, setSymbolSearchSeed] = useState(`${defaultSymbol}-I`);
   const [interval, setInterval] = useState(defaultInterval);
-  const [rangeKey, setRangeKey] = useState<string>("5d");
+  const [rangeKey, setRangeKey] = useState<string>("1d");
   const [chartType, setChartType] = useState<"candles" | "line">("candles");
   const [indicators, setIndicators] = useState<IndicatorState>(DEFAULT_INDICATORS);
   const [activeExtras, setActiveExtras] = useState<string[]>([]);
@@ -171,8 +172,13 @@ export function AdvanceChartView({
   const [scaleMode, setScaleMode] = useState<"normal" | "log" | "pct">("normal");
   const [autoScale, setAutoScale] = useState(true);
   const [saveToast, setSaveToast] = useState<string | null>(null);
-  const [refreshNonce, setRefreshNonce] = useState(0);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [clockIst, setClockIst] = useState<string>("");
+  const [barCountdown, setBarCountdown] = useState<string>("");
+  const [lastPriceY, setLastPriceY] = useState<number | null>(null);
+  const [rsiBandRect, setRsiBandRect] = useState<{ top: number; height: number } | null>(null);
+  const rsiBandUpdaterRef = useRef<(() => void) | null>(null);
+  const priceYUpdaterRef = useRef<(() => void) | null>(null);
 
   const [data, setData] = useState<AdvanceChartPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -211,14 +217,27 @@ export function AdvanceChartView({
             setDrawHistIdx(0);
           }
         });
+      } else {
+        Promise.resolve().then(() => {
+          setIndicators(DEFAULT_INDICATORS);
+          setPaneOrder(["volume", "rsi"]);
+        });
       }
     } catch {
       // ignore storage errors
     }
   }, [storageKey]);
 
-  // Live IST clock for bottom status bar
+  // Live IST clock + active candle countdown timer for bottom status bar & price axis
   useEffect(() => {
+    const intervalSecondsMap: Record<string, number> = {
+      "1m": 60,
+      "3m": 180,
+      "5m": 300,
+      "15m": 900,
+      "30m": 1800,
+      "1h": 3600,
+    };
     const updateClock = () => {
       const now = new Date();
       const ist = now.toLocaleTimeString("en-IN", {
@@ -228,12 +247,27 @@ export function AdvanceChartView({
         minute: "2-digit",
         second: "2-digit",
       });
-      setClockIst(`${ist} (UTC+5:30)`);
+      const normalizedIst = ist.startsWith("24:") ? `00:${ist.slice(3)}` : ist;
+      setClockIst(`${normalizedIst} (UTC+5:30)`);
+
+      const barSec = intervalSecondsMap[interval];
+      if (!barSec) {
+        setBarCountdown("");
+        return;
+      }
+      const [h, m, s] = normalizedIst.split(":").map(Number);
+      const secOfDay = h * 3600 + m * 60 + s;
+      const marketOpenSec = 9 * 3600 + 15 * 60;
+      const elapsed = secOfDay >= marketOpenSec ? (secOfDay - marketOpenSec) % barSec : secOfDay % barSec;
+      const remaining = barSec - elapsed;
+      const mm = String(Math.floor(remaining / 60)).padStart(2, "0");
+      const ss = String(remaining % 60).padStart(2, "0");
+      setBarCountdown(`${mm}:${ss}`);
     };
     updateClock();
     const id = window.setInterval(updateClock, 1000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [interval]);
 
   const handleRangeClick = (nextRange: string) => {
     const curIntraday = rangeKey === "1d" || rangeKey === "5d";
@@ -266,7 +300,7 @@ export function AdvanceChartView({
     return () => {
       active = false;
     };
-  }, [symbol, interval, rangeKey, refreshNonce, setMeta]);
+  }, [symbol, interval, rangeKey, refreshTick, retryNonce, setMeta]);
 
   const computed = useMemo(() => {
     const bars = data?.candles ?? [];
@@ -352,6 +386,10 @@ export function AdvanceChartView({
       paneHeightsRef.current[bottomKey] = lastBot;
       chartMapRef.current[topKey]?.applyOptions({ height: lastTop });
       chartMapRef.current[bottomKey]?.applyOptions({ height: lastBot });
+      window.requestAnimationFrame(() => {
+        rsiBandUpdaterRef.current?.();
+        priceYUpdaterRef.current?.();
+      });
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
@@ -518,15 +556,17 @@ export function AdvanceChartView({
         : PriceScaleMode.Normal;
 
     const isLight = theme === "light";
+    const canvasBg = isLight ? "#ffffff" : "#0b1222";
     const commonLayout = {
-      background: { type: ColorType.Solid, color: isLight ? "#ffffff" : "#0b1222" },
-      textColor: isLight ? "#475569" : "#8b9bb8",
+      background: { type: ColorType.Solid, color: canvasBg },
+      textColor: isLight ? "#131722" : "#94a3b8",
       fontSize: 10,
+      fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, sans-serif",
       attributionLogo: false,
     };
     const commonGrid = {
-      vertLines: { color: isLight ? "#eef2f6" : "#151f36" },
-      horzLines: { color: isLight ? "#eef2f6" : "#151f36" },
+      vertLines: { color: isLight ? "#f0f3fa" : "#151f36" },
+      horzLines: { color: isLight ? "#f0f3fa" : "#151f36" },
     };
 
     // --- 1. MAIN PRICE PANE ---
@@ -538,32 +578,14 @@ export function AdvanceChartView({
           ? 410
           : 500
         : indicators.volume && indicators.rsi
-        ? 390
+        ? 410
         : indicators.volume || indicators.rsi
-        ? 470
-        : 560
+        ? 485
+        : 575
     );
 
     const isDaily = data?.interval === "1d";
-    const fmtIstTime = (ts: Time) => {
-      if (typeof ts !== "number") return "";
-      const d = new Date(ts * 1000);
-      if (isDaily) {
-        return d.toLocaleDateString("en-IN", {
-          timeZone: "Asia/Kolkata",
-          day: "2-digit",
-          month: "short",
-        });
-      }
-      return d.toLocaleTimeString("en-IN", {
-        timeZone: "Asia/Kolkata",
-        hour12: false,
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    };
-
-    const gridBorderColor = isLight ? "#e2e8f0" : "#1e2a45";
+    const gridBorderColor = isLight ? "#e0e3eb" : "#1e2a45";
     const commonTimeScale = {
       borderColor: gridBorderColor,
       timeVisible: !isDaily,
@@ -572,28 +594,21 @@ export function AdvanceChartView({
       fixRightEdge: false,
       rightOffset: 4,
       lockVisibleTimeRangeOnResize: true,
-      tickMarkFormatter: (time: Time) => fmtIstTime(time),
+      tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+        formatChartTickMark(time, tickMarkType, isDaily),
     };
-    const commonLocalization = {
-      timeFormatter: (time: Time) => {
-        if (typeof time !== "number") return "";
-        const d = new Date(time * 1000);
-        if (isDaily) {
-          return d.toLocaleDateString("en-IN", {
-            timeZone: "Asia/Kolkata",
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-          });
-        }
-        return d.toLocaleString("en-IN", {
-          timeZone: "Asia/Kolkata",
-          hour12: false,
-          day: "2-digit",
-          month: "short",
-          hour: "2-digit",
-          minute: "2-digit",
-        });
+    const commonLocalization = createIstChartLocalization(isDaily);
+    const commonCrosshair = {
+      mode: magnetOn ? CrosshairMode.Magnet : CrosshairMode.Normal,
+      vertLine: {
+        color: isLight ? "#94a3b8" : "#475569",
+        style: LineStyle.Dashed,
+        labelBackgroundColor: "#131722",
+      },
+      horzLine: {
+        color: isLight ? "#94a3b8" : "#475569",
+        style: LineStyle.Dashed,
+        labelBackgroundColor: "#131722",
       },
     };
     const commonInteraction = {
@@ -610,6 +625,12 @@ export function AdvanceChartView({
       },
     };
 
+    const syncedPanes: Array<{
+      chart: IChartApi;
+      series: ISeriesApi<SeriesType>;
+      valueByTime: Map<number, number>;
+    }> = [];
+
     const priceChart = createChart(priceRef.current, {
       width: priceRef.current.clientWidth || (compact ? 460 : 800),
       height: mainHeight,
@@ -617,17 +638,13 @@ export function AdvanceChartView({
       grid: commonGrid,
       localization: commonLocalization,
       ...commonInteraction,
-      crosshair: {
-        mode: magnetOn ? CrosshairMode.Magnet : CrosshairMode.Normal,
-        vertLine: { color: "#38bdf8", style: LineStyle.Dashed, labelBackgroundColor: isLight ? "#334155" : "#141f38" },
-        horzLine: { color: "#38bdf8", style: LineStyle.Dashed, labelBackgroundColor: isLight ? "#334155" : "#141f38" },
-      },
+      crosshair: commonCrosshair,
       rightPriceScale: {
         borderColor: gridBorderColor,
-        minimumWidth: 64,
+        minimumWidth: 74,
         mode: modeEnum,
         autoScale,
-        scaleMargins: { top: 0.1, bottom: 0.1 },
+        scaleMargins: { top: 0.08, bottom: 0.1 },
       },
       timeScale: {
         ...commonTimeScale,
@@ -646,17 +663,32 @@ export function AdvanceChartView({
       close: b.close,
     }));
 
+    const lastBarRef = bars[bars.length - 1];
+    const lastBarBull = lastBarRef ? lastBarRef.close >= lastBarRef.open : true;
+
     const mainSeries =
       chartType === "candles"
         ? priceChart.addCandlestickSeries({
-            upColor: "#10b981",
-            downColor: "#ef4444",
-            borderUpColor: "#10b981",
-            borderDownColor: "#ef4444",
-            wickUpColor: "#10b981",
-            wickDownColor: "#ef4444",
+            upColor: "#089981",
+            downColor: "#f23645",
+            borderUpColor: "#089981",
+            borderDownColor: "#f23645",
+            wickUpColor: "#089981",
+            wickDownColor: "#f23645",
+            priceLineVisible: true,
+            priceLineColor: lastBarBull ? "#089981" : "#f23645",
+            priceLineStyle: LineStyle.Dotted,
+            priceLineWidth: 1,
+            lastValueVisible: true,
           })
-        : priceChart.addLineSeries({ color: "#38bdf8", lineWidth: 2 });
+        : priceChart.addLineSeries({
+            color: "#2962ff",
+            lineWidth: 2,
+            priceLineVisible: true,
+            priceLineStyle: LineStyle.Dotted,
+            priceLineWidth: 1,
+            lastValueVisible: true,
+          });
 
     if (chartType === "candles") {
       (mainSeries as ReturnType<IChartApi["addCandlestickSeries"]>).setData(formattedCandles);
@@ -666,6 +698,16 @@ export function AdvanceChartView({
       );
     }
 
+    const updatePriceY = () => {
+      if (!lastBarRef) {
+        setLastPriceY(null);
+        return;
+      }
+      const y = mainSeries.priceToCoordinate(lastBarRef.close);
+      setLastPriceY(y === null ? null : Math.round(y));
+    };
+    priceYUpdaterRef.current = updatePriceY;
+
     // Trade History Markers
     if (showTrades && !hideDrawings && bars.length > 20) {
       const markers: SeriesMarker<Time>[] = [];
@@ -674,7 +716,7 @@ export function AdvanceChartView({
         markers.push({
           time: bars[i].time as Time,
           position: isBuy ? "belowBar" : "aboveBar",
-          color: isBuy ? "#10b981" : "#ef4444",
+          color: isBuy ? "#089981" : "#f23645",
           shape: isBuy ? "arrowUp" : "arrowDown",
           text: isBuy ? "BUY" : "SELL",
         });
@@ -682,43 +724,48 @@ export function AdvanceChartView({
       mainSeries.setMarkers(markers);
     }
 
-    // VWAP (red line)
+    // VWAP (crisp red line, clean value pill only on axis)
     if (indicators.vwap) {
       const vwapSeries = priceChart.addLineSeries({
         color: "#ef4444",
-        lineWidth: 1,
+        lineWidth: 2,
         priceLineVisible: false,
-        title: "VWAP",
+        lastValueVisible: true,
+        crosshairMarkerVisible: false,
+        title: "",
       });
       vwapSeries.setData(vwap.map((p) => ({ time: p.time as Time, value: p.value })));
     }
 
-    // VWMA 20 (blue line)
+    // VWMA 20 (TradingView blue line, clean value pill only on axis)
     if (indicators.vwma) {
       const vwmaSeries = priceChart.addLineSeries({
-        color: "#2563eb",
+        color: "#2962ff",
         lineWidth: 1,
         priceLineVisible: false,
-        title: "VWMA 20",
+        lastValueVisible: true,
+        crosshairMarkerVisible: false,
+        title: "",
       });
       vwmaSeries.setData(vwma.map((p) => ({ time: p.time as Time, value: p.value })));
     }
 
-    // SuperTrend 10,2 — single continuous line colored per bar by trend (green bullish / red-brown bearish)
+    // SuperTrend 10,2 — TradingView two-tone forest green (bullish) / brown-maroon (bearish)
     if (indicators.supertrend && supertrend.length > 0) {
       const lastDir = supertrend[supertrend.length - 1].direction;
       const stSeries = priceChart.addLineSeries({
-        color: lastDir === 1 ? "#16a34a" : "#b91c1c",
+        color: lastDir === 1 ? "#2e7d32" : "#8d4e32",
         lineWidth: 2,
         priceLineVisible: false,
         lastValueVisible: true,
-        title: "SuperTrend",
+        crosshairMarkerVisible: false,
+        title: "",
       });
       stSeries.setData(
         supertrend.map((p) => ({
           time: p.time as Time,
           value: p.value,
-          color: p.direction === 1 ? "#16a34a" : "#b91c1c",
+          color: p.direction === 1 ? "#2e7d32" : "#8d4e32",
         }))
       );
     }
@@ -738,15 +785,12 @@ export function AdvanceChartView({
       }
     }
 
-    // Update live OHLC header on crosshair hover
+    // Update live OHLC header on crosshair hover & register main pane for sync
     const barByTime = new Map(bars.map((b) => [b.time, b]));
-    priceChart.subscribeCrosshairMove((param) => {
-      if (param.time && typeof param.time === "number") {
-        const hit = barByTime.get(param.time);
-        setHoverBar(hit ?? null);
-      } else {
-        setHoverBar(null);
-      }
+    syncedPanes.push({
+      chart: priceChart,
+      series: mainSeries,
+      valueByTime: new Map(bars.map((b) => [b.time, b.close])),
     });
 
     // --- 2. VOLUME PANE ---
@@ -758,71 +802,138 @@ export function AdvanceChartView({
         layout: commonLayout,
         grid: commonGrid,
         localization: commonLocalization,
+        crosshair: commonCrosshair,
         ...commonInteraction,
-        rightPriceScale: { borderColor: gridBorderColor, minimumWidth: 64 },
+        rightPriceScale: {
+          borderColor: gridBorderColor,
+          minimumWidth: 74,
+          scaleMargins: { top: 0.16, bottom: 0 },
+        },
         timeScale: { ...commonTimeScale, visible: lastLowerKey === "volume" },
       });
       chartMapRef.current.volume = volChart;
       charts.push(volChart);
 
+      const smaByTime = new Map(volSma.map((p) => [p.time, p.value]));
       const hist = volChart.addHistogramSeries({
         priceFormat: { type: "volume" },
         priceScaleId: "right",
-      });
-      hist.setData(
-        bars.map((b) => ({
-          time: b.time as Time,
-          value: b.volume,
-          color: b.close >= b.open ? "rgba(16,185,129,0.72)" : "rgba(239,68,68,0.72)",
-        }))
-      );
-      const smaLine = volChart.addLineSeries({
-        color: "#cbd5e1",
-        lineWidth: 1,
+        lastValueVisible: true,
         priceLineVisible: false,
       });
+      hist.setData(
+        bars.map((b) => {
+          const avg = smaByTime.get(b.time) ?? 0;
+          const isSpike = avg > 0 && b.volume >= avg * 1.8;
+          const up = b.close >= b.open;
+          const color = up
+            ? isSpike
+              ? "#089981"
+              : "rgba(8, 153, 129, 0.42)"
+            : isSpike
+            ? "#f23645"
+            : "rgba(242, 54, 69, 0.42)";
+          return {
+            time: b.time as Time,
+            value: b.volume,
+            color,
+          };
+        })
+      );
+      const smaLine = volChart.addLineSeries({
+        color: isLight ? "#131722" : "#e2e8f0",
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: true,
+        crosshairMarkerVisible: false,
+      });
       smaLine.setData(volSma.map((p) => ({ time: p.time as Time, value: p.value })));
+      syncedPanes.push({
+        chart: volChart,
+        series: hist,
+        valueByTime: new Map(bars.map((b) => [b.time, b.volume])),
+      });
     }
 
-    // --- 3. RSI 14 PANE ---
+    // --- 3. RSI 14 PANE (with soft lavender 30-70 shaded band behind transparent canvas) ---
     if (indicators.rsi && rsiRef.current) {
       const rsiChart = createChart(rsiRef.current, {
         width: rsiRef.current.clientWidth || (compact ? 460 : 800),
         height: paneHeightsRef.current.rsi ?? (compact ? 98 : 115),
-        layout: commonLayout,
+        layout: {
+          ...commonLayout,
+          background: { type: ColorType.Solid, color: "transparent" },
+        },
         grid: commonGrid,
         localization: commonLocalization,
+        crosshair: commonCrosshair,
         ...commonInteraction,
-        rightPriceScale: { borderColor: gridBorderColor, minimumWidth: 64 },
+        rightPriceScale: {
+          borderColor: gridBorderColor,
+          minimumWidth: 74,
+          scaleMargins: { top: 0.16, bottom: 0.08 },
+        },
         timeScale: { ...commonTimeScale, visible: lastLowerKey === "rsi" },
       });
       chartMapRef.current.rsi = rsiChart;
       charts.push(rsiChart);
 
       const rsiSeries = rsiChart.addLineSeries({
-        color: "#a78bfa",
+        color: "#7e57c2",
         lineWidth: 1,
         priceLineVisible: false,
-        title: "RSI",
+        lastValueVisible: true,
+        title: "",
+        autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
+          const res = original();
+          const min = res ? Math.min(20, res.priceRange.minValue) : 20;
+          const max = res ? Math.max(80, res.priceRange.maxValue) : 80;
+          return { priceRange: { minValue: min, maxValue: max } };
+        },
       });
       // Pad bars[0] as whitespace so RSI logical indices match price & volume 1:1
       rsiSeries.setData([
         { time: bars[0].time as Time },
         ...rsi.map((p) => ({ time: p.time as Time, value: p.value })),
       ]);
-      rsiSeries.createPriceLine({ price: 70, color: "#475569", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" });
-      rsiSeries.createPriceLine({ price: 30, color: "#475569", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" });
+      const bandLineColor = isLight ? "#94a3b8" : "#475569";
+      rsiSeries.createPriceLine({ price: 70, color: bandLineColor, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" });
+      rsiSeries.createPriceLine({ price: 50, color: isLight ? "#cbd5e1" : "#334155", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" });
+      rsiSeries.createPriceLine({ price: 30, color: bandLineColor, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" });
 
+      const updateRsiBand = () => {
+        const y70 = rsiSeries.priceToCoordinate(70);
+        const y30 = rsiSeries.priceToCoordinate(30);
+        if (y70 === null || y30 === null) {
+          setRsiBandRect(null);
+          return;
+        }
+        const top = Math.max(0, Math.min(y70, y30));
+        const height = Math.max(0, Math.abs(y30 - y70));
+        setRsiBandRect({ top, height });
+      };
+      rsiBandUpdaterRef.current = updateRsiBand;
+
+      // Show RSI SMA 14 (amber line) alongside RSI 14 (purple line)
       const rsiSmaSeries = rsiChart.addLineSeries({
         color: "#f59e0b",
         lineWidth: 1,
         priceLineVisible: false,
-        lastValueVisible: false,
+        lastValueVisible: true,
+        visible: true,
       });
       rsiSmaSeries.setData([
         { time: bars[0].time as Time },
         ...rsiSma.map((p) => ({ time: p.time as Time, value: p.value })),
       ]);
+      syncedPanes.push({
+        chart: rsiChart,
+        series: rsiSeries,
+        valueByTime: new Map(rsi.map((p) => [p.time, p.value])),
+      });
+    } else {
+      rsiBandUpdaterRef.current = null;
+      setRsiBandRect(null);
     }
 
     // --- 4. DYNAMIC EXTRA OSCILLATOR PANES (MACD, Stochastic, ADX, CCI, OBV, etc.) ---
@@ -836,13 +947,16 @@ export function AdvanceChartView({
         layout: commonLayout,
         grid: commonGrid,
         localization: commonLocalization,
+        crosshair: commonCrosshair,
         ...commonInteraction,
-        rightPriceScale: { borderColor: gridBorderColor, minimumWidth: 64 },
+        rightPriceScale: { borderColor: gridBorderColor, minimumWidth: 74 },
         timeScale: { ...commonTimeScale, visible: isLast },
       });
       chartMapRef.current[osc.id] = oscChart;
       charts.push(oscChart);
 
+      let syncSeries: ISeriesApi<SeriesType> | null = null;
+      let syncValues = new Map<number, number>();
       osc.lines.forEach((ln) => {
         if (ln.histogram) {
           const hist = oscChart.addHistogramSeries({ priceLineVisible: false });
@@ -853,6 +967,10 @@ export function AdvanceChartView({
               color: p.value >= 0 ? "rgba(16,185,129,0.75)" : "rgba(239,68,68,0.75)",
             }))
           );
+          if (!syncSeries) {
+            syncSeries = hist;
+            syncValues = new Map(ln.data.map((p) => [p.time, p.value]));
+          }
         } else {
           const s = oscChart.addLineSeries({
             color: ln.color,
@@ -862,6 +980,10 @@ export function AdvanceChartView({
             title: ln.label,
           });
           s.setData(ln.data.map((p) => ({ time: p.time as Time, value: p.value })));
+          if (!syncSeries) {
+            syncSeries = s;
+            syncValues = new Map(ln.data.map((p) => [p.time, p.value]));
+          }
           if (osc.refLines) {
             osc.refLines.forEach((level) => {
               s.createPriceLine({
@@ -876,6 +998,41 @@ export function AdvanceChartView({
           }
         }
       });
+      if (syncSeries) {
+        syncedPanes.push({ chart: oscChart, series: syncSeries, valueByTime: syncValues });
+      }
+    });
+
+    // Synchronize crosshair across all panes so the bottom X-axis displays date + time pill on hover anywhere
+    let syncingCrosshair = false;
+    syncedPanes.forEach((src) => {
+      src.chart.subscribeCrosshairMove((param) => {
+        if (syncingCrosshair) return;
+        syncingCrosshair = true;
+        try {
+          if (!param.point || !param.time || typeof param.time !== "number") {
+            setHoverBar(null);
+            syncedPanes.forEach((dst) => {
+              if (dst.chart !== src.chart) dst.chart.clearCrosshairPosition();
+            });
+          } else {
+            const hit = barByTime.get(param.time);
+            setHoverBar(hit ?? null);
+            const t = param.time;
+            syncedPanes.forEach((dst) => {
+              if (dst.chart === src.chart) return;
+              const v = dst.valueByTime.get(t);
+              if (v !== undefined) {
+                dst.chart.setCrosshairPosition(v, t as Time, dst.series);
+              } else {
+                dst.chart.clearCrosshairPosition();
+              }
+            });
+          }
+        } finally {
+          syncingCrosshair = false;
+        }
+      });
     });
 
     // Synchronize visible logical range across all active panes
@@ -888,6 +1045,10 @@ export function AdvanceChartView({
           if (dst !== src) dst.timeScale().setVisibleLogicalRange(range);
         });
         syncing = false;
+        window.requestAnimationFrame(() => {
+          rsiBandUpdaterRef.current?.();
+          priceYUpdaterRef.current?.();
+        });
       });
     });
 
@@ -912,6 +1073,10 @@ export function AdvanceChartView({
         charts.forEach((c) => c.timeScale().fitContent());
       }
       syncing = false;
+      window.requestAnimationFrame(() => {
+        rsiBandUpdaterRef.current?.();
+        priceYUpdaterRef.current?.();
+      });
     };
 
     const rafId = window.requestAnimationFrame(() => {
@@ -924,6 +1089,10 @@ export function AdvanceChartView({
       const w = Math.floor(entries[0]?.contentRect.width ?? 0);
       if (w > 0) {
         charts.forEach((c) => c.applyOptions({ width: w }));
+        window.requestAnimationFrame(() => {
+          rsiBandUpdaterRef.current?.();
+          priceYUpdaterRef.current?.();
+        });
       }
     });
     const priceEl = priceRef.current;
@@ -959,6 +1128,7 @@ export function AdvanceChartView({
       priceChart.priceScale("right").applyOptions({
         scaleMargins: { top: nextTop, bottom: nextBottom },
       });
+      priceYUpdaterRef.current?.();
     };
     const onUp = () => {
       vDragActive = false;
@@ -998,6 +1168,7 @@ export function AdvanceChartView({
   const lastVwma = computed?.vwma[computed.vwma.length - 1]?.value ?? 0;
   const lastSt = computed?.supertrend[computed.supertrend.length - 1];
   const lastRsi = computed?.rsi[computed.rsi.length - 1]?.value ?? 0;
+  const lastRsiSma = computed?.rsiSma[computed.rsiSma.length - 1]?.value ?? 0;
   const lastVol = computed?.bars[computed.bars.length - 1]?.volume ?? 0;
   const lastVolSma = computed?.volSma[computed.volSma.length - 1]?.value ?? 0;
   const maxProfileOi = Math.max(
@@ -1025,7 +1196,7 @@ export function AdvanceChartView({
           setShowSymbolSearch(true);
         }
       }}
-      className="space-y-2.5 bg-[#070c18] outline-none"
+      className="space-y-1.5 bg-[#070c18] outline-none"
     >
       {/* Breadcrumb matching screenshot */}
       {!hideBreadcrumb && (
@@ -1052,9 +1223,14 @@ export function AdvanceChartView({
 
       {/* Main Chart Card */}
       <div className="overflow-hidden rounded-lg border border-[#1e2a45] bg-[#0b1222] shadow-sm">
-        {/* Top TradingView-style Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1e2a45] bg-[#0e1628] px-2.5 py-1.5 text-[11px]">
-          <div className="flex flex-wrap items-center gap-1.5">
+        {/* Top TradingView-style Flat Single-Line Toolbar */}
+        <div
+          className={cn(
+            "flex flex-nowrap items-center justify-between gap-1 overflow-x-auto whitespace-nowrap border-b border-[#1e2a45] bg-[#0e1628] py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            compact ? "px-1.5 text-[10.5px]" : "px-2.5 text-[11px]"
+          )}
+        >
+          <div className="flex shrink-0 flex-nowrap items-center gap-0.5">
             <button
               type="button"
               onClick={() => {
@@ -1063,10 +1239,15 @@ export function AdvanceChartView({
               }}
               aria-label="Open symbol search"
               title="Search symbol (or just start typing)"
-              className="inline-flex h-7 items-center gap-1 rounded border border-[#243456] bg-[#0a1222] px-2.5 text-[11px] font-bold text-slate-100 hover:bg-[#141f38] cursor-pointer whitespace-nowrap"
+              className={cn(
+                "inline-flex h-7 shrink-0 items-center gap-1 rounded font-bold text-slate-100 hover:bg-[#141f38] cursor-pointer whitespace-nowrap",
+                compact ? "px-1.5 text-[10.5px]" : "px-2 text-[11px]"
+              )}
             >
               {displaySymbol}
             </button>
+
+            <span className={cn("h-4 w-px shrink-0 bg-[#1e2a45]", compact ? "mx-0.5" : "mx-1")} aria-hidden="true" />
 
             <Select
               value={interval}
@@ -1075,7 +1256,10 @@ export function AdvanceChartView({
                 setLoading(true);
               }}
               aria-label="Chart interval"
-              className="h-7 w-[68px] font-medium"
+              className={cn(
+                "h-7 shrink-0 border-transparent bg-transparent font-medium hover:bg-[#141f38]",
+                compact ? "w-[54px] px-1 text-[10.5px]" : "w-[66px]"
+              )}
             >
               {INTERVALS.map((iv) => (
                 <option key={iv} value={iv} className="bg-[#0e1628]">
@@ -1084,23 +1268,34 @@ export function AdvanceChartView({
               ))}
             </Select>
 
+            <span className={cn("h-4 w-px shrink-0 bg-[#1e2a45]", compact ? "mx-0.5" : "mx-1")} aria-hidden="true" />
+
             <button
               type="button"
               onClick={() => setChartType((t) => (t === "candles" ? "line" : "candles"))}
               title="Toggle Candles / Line"
-              className="inline-flex h-7 items-center gap-1 rounded border border-[#243456] bg-[#0a1222] px-2 text-slate-200 hover:bg-[#141f38] cursor-pointer"
+              className={cn(
+                "inline-flex h-7 shrink-0 items-center justify-center rounded text-slate-200 hover:bg-[#141f38] cursor-pointer",
+                compact ? "w-6" : "px-2"
+              )}
             >
-              <CandlestickChart className="h-3.5 w-3.5 text-sky-400" />
+              <CandlestickChart className="h-3.5 w-3.5 text-slate-300" />
             </button>
+
+            <span className={cn("h-4 w-px shrink-0 bg-[#1e2a45]", compact ? "mx-0.5" : "mx-1")} aria-hidden="true" />
 
             {/* Indicators button -> full searchable Indicators Modal */}
             <button
               type="button"
               onClick={() => setShowIndMenu(true)}
-              className="inline-flex h-7 items-center gap-1 rounded border border-[#243456] bg-[#0a1222] px-2 text-slate-200 hover:bg-[#141f38] cursor-pointer"
+              title="Indicators"
+              className={cn(
+                "inline-flex h-7 shrink-0 items-center gap-1 rounded font-medium text-slate-200 hover:bg-[#141f38] cursor-pointer",
+                compact ? "px-1.5" : "px-2"
+              )}
             >
-              <FunctionSquare className="h-3.5 w-3.5 text-amber-400" />
-              <span>Indicators</span>
+              <FunctionSquare className="h-3.5 w-3.5 text-slate-300" />
+              <span>{compact ? "Ind" : "Indicators"}</span>
               {activeExtras.length > 0 && (
                 <span className="ml-0.5 rounded bg-sky-500/20 px-1 text-[9px] font-bold text-sky-400">
                   +{activeExtras.length}
@@ -1111,57 +1306,78 @@ export function AdvanceChartView({
             <Link
               href={compact ? "/oi-charts" : "/advance-chart/multiframe"}
               title={compact ? "Switch to Single Advance Chart" : "Open Dual Multiframe Chart"}
-              className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#243456] bg-[#0a1222] text-slate-300 hover:bg-[#141f38] hover:text-white"
+              className={cn(
+                "inline-flex h-7 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-[#141f38] hover:text-white",
+                compact ? "w-6" : "w-7"
+              )}
             >
               <LayoutGrid className="h-3.5 w-3.5" />
             </Link>
 
+            <span className={cn("h-4 w-px shrink-0 bg-[#1e2a45]", compact ? "mx-0.5" : "mx-1")} aria-hidden="true" />
+
             <button
               type="button"
               onClick={() => setShowTrades((v) => !v)}
+              title="Show Trade history"
               className={cn(
-                "inline-flex h-7 items-center rounded border px-2 font-medium cursor-pointer",
+                "inline-flex h-7 shrink-0 items-center rounded font-medium cursor-pointer transition-colors",
+                compact ? "px-1.5" : "px-2",
                 showTrades
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                  : "border-[#243456] bg-[#0a1222] text-slate-300 hover:bg-[#141f38]"
+                  ? "bg-emerald-500/15 text-emerald-300"
+                  : "text-slate-200 hover:bg-[#141f38]"
               )}
             >
-              Show Trade history
+              {compact ? "Trades" : "Show Trade history"}
             </button>
+
+            <span className={cn("h-4 w-px shrink-0 bg-[#1e2a45]", compact ? "mx-0.5" : "mx-1")} aria-hidden="true" />
 
             <button
               type="button"
               onClick={handleToggleAudio}
+              title={`Audio Alerts: ${audioAlerts ? "On" : "Off"}`}
+              aria-label={`Audio Alerts: ${audioAlerts ? "On" : "Off"}`}
               className={cn(
-                "inline-flex h-7 items-center gap-1 rounded border px-2 font-medium cursor-pointer",
+                "inline-flex h-7 shrink-0 items-center gap-1 rounded font-medium cursor-pointer transition-colors",
+                compact ? "w-6 justify-center" : "px-2",
                 audioAlerts
-                  ? "border-sky-500/40 bg-sky-500/15 text-sky-300"
-                  : "border-[#243456] bg-[#0a1222] text-slate-300 hover:bg-[#141f38]"
+                  ? "bg-sky-500/15 text-sky-300"
+                  : "text-slate-200 hover:bg-[#141f38]"
               )}
             >
-              {audioAlerts ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}
-              <span>Audio Alerts: {audioAlerts ? "On" : "Off"}</span>
+              {audioAlerts ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5 text-slate-400" />}
+              {!compact && <span>Audio Alerts: {audioAlerts ? "On" : "Off"}</span>}
             </button>
+
+            <span className={cn("h-4 w-px shrink-0 bg-[#1e2a45]", compact ? "mx-0.5" : "mx-1")} aria-hidden="true" />
 
             <button
               type="button"
               onClick={() => setShowOiBar((v) => !v)}
+              title="Show Oi Bar (Beta)"
               className={cn(
-                "inline-flex h-7 items-center rounded border px-2 font-medium cursor-pointer",
+                "inline-flex h-7 shrink-0 items-center rounded font-medium cursor-pointer transition-colors",
+                compact ? "px-1.5" : "px-2",
                 showOiBar
-                  ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
-                  : "border-[#243456] bg-[#0a1222] text-slate-300 hover:bg-[#141f38]"
+                  ? "bg-rose-500/15 text-rose-300"
+                  : "text-slate-200 hover:bg-[#141f38]"
               )}
             >
-              Show Oi Bar (Beta)
+              {compact ? "OI Bar" : "Show Oi Bar (Beta)"}
             </button>
+
+            <span className={cn("h-4 w-px shrink-0 bg-[#1e2a45]", compact ? "mx-0.5" : "mx-1")} aria-hidden="true" />
 
             <button
               type="button"
               onClick={handleUndo}
               disabled={historyIdx <= 0 && drawHistIdx <= 0}
               title="Undo"
-              className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#243456] bg-[#0a1222] text-slate-300 disabled:opacity-40 cursor-pointer"
+              className={cn(
+                "inline-flex h-7 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-[#141f38] disabled:opacity-35 cursor-pointer",
+                compact ? "w-6" : "w-7"
+              )}
             >
               <Undo2 className="h-3.5 w-3.5" />
             </button>
@@ -1170,34 +1386,40 @@ export function AdvanceChartView({
               onClick={handleRedo}
               disabled={historyIdx >= historyStack.length - 1 && drawHistIdx >= drawHistory.length - 1}
               title="Redo"
-              className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#243456] bg-[#0a1222] text-slate-300 disabled:opacity-40 cursor-pointer"
+              className={cn(
+                "inline-flex h-7 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-[#141f38] disabled:opacity-35 cursor-pointer",
+                compact ? "w-6" : "w-7"
+              )}
             >
               <Redo2 className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 flex-nowrap items-center gap-0.5">
             <button
               type="button"
               onClick={handleSave}
-              className="inline-flex h-7 items-center gap-1 rounded border border-[#243456] bg-[#0a1222] px-2 text-slate-200 hover:bg-[#141f38] cursor-pointer"
+              title="Save chart layout"
+              aria-label="Save chart layout"
+              className={cn(
+                "inline-flex h-7 shrink-0 items-center gap-1 rounded font-medium text-slate-200 hover:bg-[#141f38] cursor-pointer",
+                compact ? "w-6 justify-center" : "px-2"
+              )}
             >
               <Save className="h-3.5 w-3.5 text-sky-400" />
-              <span>Save</span>
+              {!compact && <span>Save</span>}
             </button>
-            <button
-              type="button"
-              onClick={() => setShowIndMenu((v) => !v)}
-              title="Indicator settings"
-              className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#243456] bg-[#0a1222] text-slate-300 hover:bg-[#141f38] cursor-pointer"
-            >
-              <Settings2 className="h-3.5 w-3.5" />
-            </button>
+
+            <span className={cn("h-4 w-px shrink-0 bg-[#1e2a45]", compact ? "mx-0.5" : "mx-1")} aria-hidden="true" />
+
             <button
               type="button"
               onClick={handleFullscreen}
               title="Fullscreen"
-              className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#243456] bg-[#0a1222] text-slate-300 hover:bg-[#141f38] cursor-pointer"
+              className={cn(
+                "inline-flex h-7 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-[#141f38] cursor-pointer",
+                compact ? "w-6" : "w-7"
+              )}
             >
               <Maximize2 className="h-3.5 w-3.5" />
             </button>
@@ -1205,20 +1427,13 @@ export function AdvanceChartView({
               type="button"
               onClick={handleSnapshot}
               title="Download snapshot PNG"
-              className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#243456] bg-[#0a1222] text-slate-300 hover:bg-[#141f38] cursor-pointer"
+              className={cn(
+                "inline-flex h-7 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-[#141f38] cursor-pointer",
+                compact ? "w-6" : "w-7"
+              )}
             >
               <Camera className="h-3.5 w-3.5" />
             </button>
-            {!compact && (
-              <button
-                type="button"
-                onClick={() => setRefreshNonce((n) => n + 1)}
-                className="inline-flex h-7 items-center gap-1 rounded border border-[#243456] bg-[#0a1222] px-2.5 text-slate-200 hover:bg-[#141f38] cursor-pointer"
-              >
-                <RefreshCw className="h-3 w-3" />
-                <span>Refresh</span>
-              </button>
-            )}
           </div>
         </div>
 
@@ -1229,7 +1444,7 @@ export function AdvanceChartView({
           </div>
         ) : error || !data || !computed ? (
           <div className="p-4">
-            <ErrorState message={error || "No chart data."} onRetry={() => setRefreshNonce((n) => n + 1)} />
+            <ErrorState message={error || "No chart data."} onRetry={() => setRetryNonce((n) => n + 1)} />
           </div>
         ) : (
           <div className={cn("flex", compact ? "min-h-[520px]" : "min-h-[600px]")}>
@@ -1319,60 +1534,82 @@ export function AdvanceChartView({
             {/* Stacked Multi-Pane Charts (with drag-resize splitters & drag-reorderable sub-panes) */}
             <div className="relative flex flex-1 min-w-0 flex-col">
               {/* Price Pane */}
-              <div className="relative">
-                {/* Live OHLC + Indicator Overlay Header */}
-                <div className="pointer-events-none absolute left-3 top-2 z-10 space-y-0.5 text-[11px] tabular-nums">
+              <div className="relative bg-[#0b1222]">
+                {/* Live OHLC + Stacked Indicator Overlay Header (TradingView default look) */}
+                <div className="pointer-events-none absolute left-2.5 top-2 z-10 flex flex-col gap-0.5 text-[11px] tabular-nums leading-snug">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-slate-100">
-                      {data.contract} • {data.interval === "1d" ? "D" : data.interval.replace("m", "")} • {data.exchange}
+                    <span className="font-semibold text-slate-100">
+                      {data.contract} · {data.interval === "1d" ? "D" : data.interval.replace("m", "")} · {data.exchange}
                     </span>
-                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                    <span className="h-2 w-2 rounded-full bg-[#089981]" />
                     {latestBar && (
-                      <span className="flex items-center gap-1.5 text-[10px]">
-                        <span className="text-slate-400">O</span>
-                        <span className="text-slate-200">{formatNumber(latestBar.open)}</span>
-                        <span className="text-slate-400">H</span>
-                        <span className="text-slate-200">{formatNumber(latestBar.high)}</span>
-                        <span className="text-slate-400">L</span>
-                        <span className="text-slate-200">{formatNumber(latestBar.low)}</span>
-                        <span className="text-slate-400">C</span>
-                        <span className={barChange >= 0 ? "text-emerald-400" : "text-rose-400"}>
-                          {formatNumber(latestBar.close)} ({barChange >= 0 ? "+" : ""}
-                          {barChange.toFixed(2)} {barChangePct >= 0 ? "+" : ""}
+                      <span
+                        className="flex items-center gap-1.5 text-[10px] font-medium"
+                        style={{ color: barChange >= 0 ? "#089981" : "#f23645" }}
+                      >
+                        <span>
+                          <span className="text-slate-400">O</span>
+                          {formatNumber(latestBar.open, 2).replaceAll(",", "")}
+                        </span>
+                        <span>
+                          <span className="text-slate-400">H</span>
+                          {formatNumber(latestBar.high, 2).replaceAll(",", "")}
+                        </span>
+                        <span>
+                          <span className="text-slate-400">L</span>
+                          {formatNumber(latestBar.low, 2).replaceAll(",", "")}
+                        </span>
+                        <span>
+                          <span className="text-slate-400">C</span>
+                          {formatNumber(latestBar.close, 2).replaceAll(",", "")}
+                        </span>
+                        <span>
+                          {barChange >= 0 ? "+" : ""}
+                          {barChange.toFixed(2)} ({barChangePct >= 0 ? "+" : ""}
                           {barChangePct.toFixed(2)}%)
                         </span>
                       </span>
                     )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-3 text-[10px]">
-                    {indicators.vwap && (
-                      <span className="text-rose-400">
-                        VWAP <strong className="font-semibold">{formatNumber(lastVwap)}</strong>
+                  {indicators.vwap && (
+                    <div className="text-[10px]">
+                      <span className="text-slate-400">VWAP</span>{" "}
+                      <span className="font-medium" style={{ color: "#ef4444" }}>
+                        {formatNumber(lastVwap, 2).replaceAll(",", "")}
                       </span>
-                    )}
-                    {indicators.vwma && (
-                      <span className="text-sky-400">
-                        VWMA 20 <strong className="font-semibold">{formatNumber(lastVwma)}</strong>
+                    </div>
+                  )}
+                  {indicators.vwma && (
+                    <div className="text-[10px]">
+                      <span className="text-slate-400">VWMA 20</span>{" "}
+                      <span className="font-medium" style={{ color: "#2962ff" }}>
+                        {formatNumber(lastVwma, 2).replaceAll(",", "")}
                       </span>
-                    )}
-                    {indicators.supertrend && lastSt && (
-                      <span className={lastSt.direction === 1 ? "text-emerald-400" : "text-rose-400"}>
-                        SuperTrend 10 2 <strong className="font-semibold">{formatNumber(lastSt.value)}</strong>
+                    </div>
+                  )}
+                  {indicators.supertrend && lastSt && (
+                    <div className="text-[10px]">
+                      <span className="text-slate-400">SuperTrend 10 2</span>{" "}
+                      <span
+                        className="font-medium"
+                        style={{ color: lastSt.direction === 1 ? "#2e7d32" : "#8d4e32" }}
+                      >
+                        {formatNumber(lastSt.value, 2).replaceAll(",", "")}
                       </span>
-                    )}
-                    {computed.extraOverlays.map((ov) => {
-                      const mainLine = ov.lines[0];
-                      const lastVal = mainLine?.data[mainLine.data.length - 1]?.value;
-                      return (
-                        <span key={ov.id} className="inline-flex items-center gap-1" style={{ color: mainLine?.color }}>
-                          {ov.shortLabel}{" "}
-                          <strong className="font-semibold">
-                            {lastVal !== undefined ? formatNumber(lastVal) : "-"}
-                          </strong>
+                    </div>
+                  )}
+                  {computed.extraOverlays.map((ov) => {
+                    const mainLine = ov.lines[0];
+                    const lastVal = mainLine?.data[mainLine.data.length - 1]?.value;
+                    return (
+                      <div key={ov.id} className="text-[10px]">
+                        <span className="text-slate-400">{ov.shortLabel}</span>{" "}
+                        <span className="font-medium" style={{ color: mainLine?.color }}>
+                          {lastVal !== undefined ? formatNumber(lastVal, 2).replaceAll(",", "") : "-"}
                         </span>
-                      );
-                    })}
-                  </div>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {/* Optional OI Profile Bar Overlay ("Show Oi Bar (Beta)") */}
@@ -1396,12 +1633,29 @@ export function AdvanceChartView({
                 )}
 
                 <div ref={priceRef} className="w-full" />
+                {/* Live candle bar countdown timer hugging bottom of right-axis LTP pill */}
+                {barCountdown && lastPriceY !== null && data.interval !== "1d" && (
+                  <div
+                    className="pointer-events-none absolute right-[2px] z-20 min-w-[54px] rounded-b-[2px] px-1.5 py-[1px] text-center font-mono text-[9px] font-semibold leading-tight tabular-nums shadow-sm"
+                    style={{
+                      top: lastPriceY + 9,
+                      backgroundColor:
+                        (computed.bars[computed.bars.length - 1]?.close ?? 0) >=
+                        (computed.bars[computed.bars.length - 1]?.open ?? 0)
+                          ? "#089981"
+                          : "#f23645",
+                      color: "#ffffff",
+                    }}
+                  >
+                    {barCountdown}
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => mainChartRef.current?.timeScale().scrollToRealTime()}
                   title="Jump to latest candle"
                   aria-label="Jump to latest candle"
-                  className="absolute bottom-3 right-[72px] z-20 flex h-6 w-6 items-center justify-center rounded-full border border-[#2a3b60] bg-[#0e1628]/90 text-xs font-bold text-slate-200 shadow hover:bg-[#141f38] hover:text-white cursor-pointer"
+                  className="absolute bottom-3 right-[82px] z-20 flex h-6 w-6 items-center justify-center rounded-full border border-[#2a3b60] bg-[#0e1628] text-xs font-bold text-slate-200 shadow hover:bg-[#141f38] hover:text-white cursor-pointer"
                 >
                   »
                 </button>
@@ -1430,16 +1684,16 @@ export function AdvanceChartView({
 
                 return (
                   <React.Fragment key={paneKey}>
-                    {/* Draggable Horizontal Resize Splitter */}
+                    {/* Sleek 1px Draggable Horizontal Resize Splitter */}
                     <div
                       role="separator"
                       aria-orientation="horizontal"
                       aria-label={`Resize between ${prevKey} and ${paneKey}`}
                       title="Drag up/down to resize pane height"
                       onPointerDown={(e) => startPaneResize(prevKey, paneKey, e)}
-                      className="group relative flex h-1.5 w-full cursor-row-resize items-center justify-center border-y border-[#1e2a45] bg-[#0a1222] hover:bg-sky-500/35 active:bg-sky-500/60 transition-colors select-none touch-none"
+                      className="group relative z-20 flex h-px w-full cursor-row-resize items-center justify-center bg-[#1e2a45] transition-colors select-none touch-none"
                     >
-                      <span className="h-[2px] w-10 rounded-full bg-slate-600/70 group-hover:bg-sky-400" />
+                      <span className="absolute inset-x-0 -top-1 -bottom-1 group-hover:bg-sky-500/25 group-active:bg-sky-500/45 transition-colors" />
                     </div>
 
                     <div
@@ -1454,12 +1708,12 @@ export function AdvanceChartView({
                         setDragOverPane(null);
                       }}
                       className={cn(
-                        "relative transition-opacity",
+                        "group/pane relative bg-[#0b1222] transition-opacity",
                         draggingPane === paneKey && "opacity-60",
                         isDropTarget && "ring-2 ring-inset ring-sky-400"
                       )}
                     >
-                      {/* Pane Header with Drag Handle + Up/Down + Close (clean transparent background) */}
+                      {/* Clean TradingView-style Pane Header (drag/arrow/close appear only on hover) */}
                       <div
                         draggable
                         onDragStart={() => setDraggingPane(paneKey)}
@@ -1467,43 +1721,60 @@ export function AdvanceChartView({
                           setDraggingPane(null);
                           setDragOverPane(null);
                         }}
-                        className="absolute left-2 top-1 z-10 flex items-center gap-1.5 px-1 py-0.5 text-[10px] tabular-nums"
+                        className="absolute left-2.5 top-1 z-20 flex items-center gap-1.5 text-[10px] tabular-nums"
                       >
-                        <span
-                          className="cursor-grab text-slate-500 hover:text-sky-400 active:cursor-grabbing"
-                          title="Drag to reorder pane"
-                        >
-                          <GripVertical className="h-3 w-3" />
-                        </span>
                         {isVol && (
                           <>
-                            <span className="font-medium text-slate-300">SmartProfit Volume 20</span>
-                            <span className="text-rose-400">{formatCompact(lastVol)}</span>
-                            <span className="text-slate-200">{formatCompact(lastVolSma)}</span>
+                            <span className="text-slate-400">OSPL Volume 20</span>
+                            <span
+                              className="font-medium"
+                              style={{
+                                color:
+                                  (computed.bars[computed.bars.length - 1]?.close ?? 0) >=
+                                  (computed.bars[computed.bars.length - 1]?.open ?? 0)
+                                    ? "#089981"
+                                    : "#f23645",
+                              }}
+                            >
+                              {formatCompact(lastVol).replace(" ", "")}
+                            </span>
+                            <span className="font-medium text-slate-200">
+                              {formatCompact(lastVolSma).replace(" ", "")}
+                            </span>
                           </>
                         )}
                         {isRsi && (
                           <>
-                            <span className="font-medium text-slate-300">RSI 14 SMA 14</span>
-                            <span className="font-semibold text-violet-300">{lastRsi.toFixed(2)}</span>
-                            <Minus className="h-3 w-3 text-slate-600" />
-                            <span className="text-slate-500">Bands: 30 / 70</span>
+                            <span className="text-slate-400">RSI 14</span>
+                            <span className="font-medium" style={{ color: "#7e57c2" }}>
+                              {lastRsi.toFixed(2)}
+                            </span>
+                            <span className="text-slate-400">SMA 14</span>
+                            <span className="font-medium" style={{ color: "#f59e0b" }}>
+                              {lastRsiSma.toFixed(2)}
+                            </span>
                           </>
                         )}
                         {osc && (
                           <>
-                            <span className="font-medium text-slate-300">{osc.shortLabel}</span>
+                            <span className="text-slate-400">{osc.shortLabel}</span>
                             {osc.lines.map((ln) => {
                               const val = ln.data[ln.data.length - 1]?.value;
                               return (
-                                <span key={ln.label} className="font-semibold" style={{ color: ln.color }}>
+                                <span key={ln.label} className="font-medium" style={{ color: ln.color }}>
                                   {ln.label}: {val !== undefined ? val.toFixed(2) : "-"}
                                 </span>
                               );
                             })}
                           </>
                         )}
-                        <div className="ml-1 flex items-center gap-0.5 border-l border-[#1e2a45] pl-1">
+                        <div className="ml-1 flex items-center gap-0.5 rounded bg-[#0e1628]/90 px-1 py-0.5 opacity-0 group-hover/pane:opacity-100 transition-opacity border border-[#1e2a45]">
+                          <span
+                            className="cursor-grab text-slate-400 hover:text-sky-400 active:cursor-grabbing"
+                            title="Drag to reorder pane"
+                          >
+                            <GripVertical className="h-2.5 w-2.5" />
+                          </span>
                           <button
                             type="button"
                             disabled={!canMoveUp}
@@ -1538,7 +1809,24 @@ export function AdvanceChartView({
                       </div>
 
                       {isVol && <div ref={volRef} className="w-full" />}
-                      {isRsi && <div ref={rsiRef} className="w-full" />}
+                      {isRsi && (
+                        <div className="relative w-full">
+                          {rsiBandRect && (
+                            <div
+                              className="pointer-events-none absolute left-0 right-[74px] z-0"
+                              style={{
+                                top: rsiBandRect.top,
+                                height: rsiBandRect.height,
+                                backgroundColor:
+                                  theme === "light"
+                                    ? "rgba(126, 87, 194, 0.08)"
+                                    : "rgba(167, 139, 250, 0.10)",
+                              }}
+                            />
+                          )}
+                          <div ref={rsiRef} className="relative z-10 w-full" />
+                        </div>
+                      )}
                       {osc && (
                         <div
                           ref={(el) => {

@@ -261,7 +261,7 @@ export function DynamicModuleView({ slug }: { slug: string }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       <div>
         <h1 className="text-lg font-bold tracking-tight text-white">{spec.title}</h1>
         <p className="text-xs text-slate-400">{spec.subtitle}</p>
@@ -308,7 +308,7 @@ function ModuleBody({
   if (kind === "futures-oi-chart" || kind === "options-oi-chart" || kind === "options-chart") {
     const charts = payload.charts as OIChartsResponse;
     return (
-      <div className="space-y-4">
+      <div className="space-y-2.5">
         <DashboardCard title={`${charts.symbol} Spot Price Candles (${charts.interval})`}>
           <PriceChart data={charts.candles} height={290} />
         </DashboardCard>
@@ -342,7 +342,7 @@ function ModuleBody({
   if (kind === "options-trending-pa" || kind === "options-interval-oi") {
     const trend = payload.trend as TrendingOIResponse;
     return (
-      <div className="space-y-4">
+      <div className="space-y-2.5">
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           <DashboardCard title="Spot Price vs Call/Put OI">
             <OITrendChart data={trend.series} height={280} />
@@ -373,7 +373,7 @@ function ModuleBody({
   if (kind === "options-oi-analysis" || kind === "oi-expiry-strategy") {
     const stats = payload.stats as OIStatsResponse;
     return (
-      <div className="space-y-4">
+      <div className="space-y-2.5">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] p-3">
             <div className="text-[10px] uppercase text-slate-400">Max Pain</div>
@@ -510,7 +510,7 @@ function ModuleBody({
     const adv = payload.adv as AnalyticsSuiteResponse;
     if (kind === "straddle" || kind === "strangle" || kind === "multi-leg-price") {
       return (
-        <div className="space-y-4">
+        <div className="space-y-2.5">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] p-3">
               <div className="text-[10px] uppercase text-slate-400">ATM Straddle ({adv.straddle_strangle.atm_strike})</div>
@@ -640,7 +640,7 @@ function ModuleBody({
       const fii = adv.participant_oi.find((p) => p.participant === "FII") ?? adv.participant_oi[0];
       const lsRatio = fii.fut_idx_short > 0 ? fii.fut_idx_long / fii.fut_idx_short : 1;
       return (
-        <div className="space-y-4">
+        <div className="space-y-2.5">
           {kind === "fii-ls-ratio" && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 p-4">
@@ -719,7 +719,7 @@ function ModuleBody({
       );
     }
     return (
-      <div className="space-y-4">
+      <div className="space-y-2.5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4">
             <div className="text-[10px] uppercase text-amber-300">India VIX</div>

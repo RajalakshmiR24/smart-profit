@@ -12,20 +12,22 @@ export default function MultiframeChartPage() {
         <span className="text-xs text-slate-400">Advance Chart</span>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 xl:grid-cols-2">
         <AdvanceChartView
+          key="mf-left-v2"
           defaultSymbol="BANKNIFTY"
-          defaultInterval="3m"
+          defaultInterval="5m"
           compact
           hideBreadcrumb
-          storageKey="sp_multiframe_left"
+          storageKey="sp_multiframe_left_v2"
         />
         <AdvanceChartView
+          key="mf-right-v2"
           defaultSymbol="NIFTY"
-          defaultInterval="3m"
+          defaultInterval="5m"
           compact
           hideBreadcrumb
-          storageKey="sp_multiframe_right"
+          storageKey="sp_multiframe_right_v2"
         />
       </div>
     </div>

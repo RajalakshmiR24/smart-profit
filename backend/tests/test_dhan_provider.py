@@ -220,3 +220,46 @@ def test_dhan_historical_and_intraday_candles_and_service_meta():
         assert cd_data["rows"][0]["dow_jones"] == "NEUTRAL"
 
 
+def test_dhan_trending_oi_uses_correct_pcr_and_interpretation_tuple():
+    provider = DhanMarketDataProvider(client_id="1000000123", access_token="dummy_jwt_token_value_for_test")
+
+    def fake_request(self, method, url, headers=None, json=None):
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.raise_for_status = lambda: None
+        if url.endswith("/optionchain/expirylist"):
+            resp.json.return_value = {"status": "success", "data": ["2026-12-29"]}
+        elif url.endswith("/optionchain"):
+            resp.json.return_value = {
+                "status": "success",
+                "data": {
+                    "last_price": 62723.3,
+                    "oc": {
+                        "62700.000000": {
+                            "ce": {"last_price": 320.0, "previous_close_price": 300.0, "oi": 1000000, "oi_change": 600000},
+                            "pe": {"last_price": 290.0, "previous_close_price": 310.0, "oi": 800000, "oi_change": 100000},
+                        }
+                    },
+                },
+            }
+        else:
+            resp.json.return_value = {"status": "success", "data": {}}
+        return resp
+
+    with patch("httpx.Client.request", new=fake_request):
+        from app.services.market_service import MarketAnalyticsService
+
+        svc = MarketAnalyticsService(provider)
+        toi = svc.get_trending_oi("BANKNIFTY", interval="5m")
+        assert toi["symbol"] == "BANKNIFTY"
+        assert toi["expiry"] == "2026-12-29"
+        assert len(toi["series"]) == 1
+        pt = toi["series"][0]
+        # PCR = Put OI / Call OI = 800000 / 1000000 = 0.8
+        assert pt["pcr"] == 0.8
+        assert pt["diff_oi"] == -500000
+        assert pt["sentiment"] == "Strong Bearish"
+        assert len(pt["time"]) == 5 and ":" in pt["time"]
+        assert toi["meta"]["data_source"] == "DHAN_LIVE"
+
+

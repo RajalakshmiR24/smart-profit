@@ -245,7 +245,7 @@ export function IndexContributionView() {
   const isLight = theme === "light";
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">Index Contribution</h1>
         <span className="text-slate-600">|</span>
@@ -255,7 +255,7 @@ export function IndexContributionView() {
       {/* Filter Bar */}
       <form
         onSubmit={handleGo}
-        className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-3 shadow-sm"
+        className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-3 py-2 shadow-sm"
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
           <div className="lg:col-span-2">
@@ -352,7 +352,7 @@ export function IndexContributionView() {
       ) : error ? (
         <ErrorState message={error} onRetry={() => setTick((n) => n + 1)} />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {showGraph && (
             <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm">
               <h2 className="mb-3 text-center text-sm font-semibold text-[#c92a1d]">

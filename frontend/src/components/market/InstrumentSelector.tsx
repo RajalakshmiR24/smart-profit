@@ -12,17 +12,17 @@ export function InstrumentSelector({
   className?: string;
 }) {
   const { instruments, instrument, setInstrument } = useMarket();
-  const list = onlyIndices
-    ? instruments.filter((i) => i.instrument_type === "INDEX")
-    : instruments;
+  const indices = instruments.filter((i) => i.instrument_type === "INDEX");
+  const stocks = onlyIndices ? [] : instruments.filter((i) => i.instrument_type === "EQUITY");
 
   const fallback = [
-    { symbol: "NIFTY", name: "NIFTY 50" },
     { symbol: "BANKNIFTY", name: "NIFTY BANK" },
+    { symbol: "NIFTY", name: "NIFTY 50" },
     { symbol: "FINNIFTY", name: "NIFTY FIN SERVICE" },
+    { symbol: "MIDCPNIFTY", name: "NIFTY MIDCAP SELECT" },
   ];
 
-  const options = list.length > 0 ? list : fallback;
+  const indexOptions = indices.length > 0 ? indices : fallback;
 
   return (
     <Select
@@ -31,11 +31,22 @@ export function InstrumentSelector({
       aria-label="Select instrument"
       className={className}
     >
-      {options.map((item) => (
-        <option key={item.symbol} value={item.symbol} className="bg-[#0e1628]">
-          {item.symbol}
-        </option>
-      ))}
+      <optgroup label="Index" className="bg-[#0e1628] font-semibold">
+        {indexOptions.map((item) => (
+          <option key={item.symbol} value={item.symbol} className="bg-[#0e1628] font-normal">
+            {item.symbol}
+          </option>
+        ))}
+      </optgroup>
+      {stocks.length > 0 && (
+        <optgroup label="Stocks" className="bg-[#0e1628] font-semibold">
+          {stocks.map((item) => (
+            <option key={item.symbol} value={item.symbol} className="bg-[#0e1628] font-normal">
+              {item.symbol}
+            </option>
+          ))}
+        </optgroup>
+      )}
     </Select>
   );
 }

@@ -5,9 +5,11 @@ import {
   createChart,
   ColorType,
   CrosshairMode,
+  TickMarkType,
   type IChartApi,
   type Time,
 } from "lightweight-charts";
+import { createIstChartLocalization, formatChartTickMark } from "@/lib/chartTime";
 import {
   BarChart2,
   ChevronLeft,
@@ -60,7 +62,7 @@ export function CalendarSpreadView() {
   const [mode, setMode] = useState<"live" | "historical">("live");
   const [symbol, setSymbol] = useState("BANKNIFTY");
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [interval, setInterval] = useState("3m");
+  const [interval, setInterval] = useState("5m");
 
   const [availableExpiries, setAvailableExpiries] = useState<string[]>([]);
   const [availableStrikes, setAvailableStrikes] = useState<number[]>([]);
@@ -262,8 +264,11 @@ export function CalendarSpreadView() {
         vertLines: { color: isLight ? "#f1f5f9" : "#111a2e" },
         horzLines: { color: isLight ? "#e2e8f0" : "#17233b" },
       },
+      localization: createIstChartLocalization(false),
       crosshair: {
         mode: crosshairOn ? CrosshairMode.Normal : CrosshairMode.Hidden,
+        vertLine: { labelBackgroundColor: "#131722" },
+        horzLine: { labelBackgroundColor: "#131722" },
       },
       rightPriceScale: {
         borderColor: isLight ? "#cbd5e1" : "#1e2a45",
@@ -273,6 +278,8 @@ export function CalendarSpreadView() {
         borderColor: isLight ? "#cbd5e1" : "#1e2a45",
         timeVisible: true,
         secondsVisible: false,
+        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+          formatChartTickMark(time, tickMarkType, false),
       },
     });
     chartApiRef.current = chart;
@@ -400,7 +407,7 @@ export function CalendarSpreadView() {
   const pageRows = positions.slice(startIdx, startIdx + rowsPerPage);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {/* Page Header */}
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">Calendar spread</h1>
@@ -409,7 +416,7 @@ export function CalendarSpreadView() {
       </div>
 
       {/* Filter Bar */}
-      <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-3 shadow-sm space-y-3">
+      <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-3 py-2 shadow-sm space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
           <div className="lg:col-span-3">
             <div className="mb-1.5 text-[11px] font-medium text-slate-400">Mode</div>

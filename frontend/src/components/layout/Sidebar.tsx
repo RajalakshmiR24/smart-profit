@@ -96,7 +96,7 @@ export function Sidebar() {
   const renderNav = (collapsed: boolean) => (
     <div className="flex h-full flex-col bg-[#0a1120] border-r border-[#1e2a45]">
       {/* Brand + Collapse Toggle Switch */}
-      <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[#1e2a45] px-3.5">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[#1e2a45] px-3">
         <Link href="/" onClick={() => setSidebarOpen(false)} className="min-w-0">
           <SmartProfitLogo compact={collapsed} />
         </Link>
@@ -129,7 +129,7 @@ export function Sidebar() {
       </div>
 
       {/* Scrollable full taxonomy */}
-      <nav className="flex-1 overflow-y-auto px-2 py-2.5 space-y-0.5" aria-label="Primary">
+      <nav className="flex-1 overflow-y-auto px-2 py-1.5 space-y-0.5" aria-label="Primary">
         {SIDEBAR_NAV.map((item) => {
           const Icon = ICON_MAP[item.icon];
           const hasChildren = Boolean(item.children?.length);
@@ -165,7 +165,7 @@ export function Sidebar() {
           }
 
           return (
-            <div key={item.id} className="pt-1">
+            <div key={item.id} className="pt-0.5">
               <button
                 type="button"
                 onClick={() => {

@@ -116,6 +116,9 @@ html.light [class*="border-[#2a3b60]"],
 html.light [class*="divide-[#1e2a45]"] > * + * {
   border-color: #e2e8f0 !important;
 }
+html.light [class~="bg-[#1e2a45]"] {
+  background-color: #e0e3eb !important;
+}
 
 /* Primary & Muted Text (preserve white text inside solid colored badges/buttons) */
 html.light [class~="text-slate-100"],

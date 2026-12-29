@@ -103,7 +103,7 @@ export function FiiDerivativeStatsView() {
   const startIdx = (safePage - 1) * rowsPerPage;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">FII Derivative Stats</h1>
         <span className="text-slate-600">|</span>
@@ -121,7 +121,7 @@ export function FiiDerivativeStatsView() {
           }}
         />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {/* 4 Stacked Bar Charts */}
           <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm space-y-3">
             <div className="flex items-center justify-between">

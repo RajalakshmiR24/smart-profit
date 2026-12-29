@@ -176,7 +176,7 @@ export function EquityReturnsView() {
     v >= 0 ? "text-[#22a03c] font-semibold" : "text-[#e53924] font-semibold";
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">Equity returns</h1>
         <span className="text-slate-600">|</span>
@@ -184,7 +184,7 @@ export function EquityReturnsView() {
       </div>
 
       {/* Filter Bar */}
-      <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-3 shadow-sm flex flex-wrap items-end justify-between gap-3">
+      <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-3 py-2 shadow-sm flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-48">
             <label className="mb-1.5 block text-[11px] font-medium text-slate-400">Period</label>

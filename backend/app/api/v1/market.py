@@ -7,6 +7,7 @@ from app.api.deps import get_market_service
 from app.core.config import get_settings
 from app.providers.dhan_provider import DhanMarketDataProvider
 from app.providers.factory import (
+    _build_dhan_provider,
     get_market_data_provider,
     persist_dhan_env,
     set_active_provider,
@@ -36,6 +37,13 @@ class DhanConnectRequest(BaseModel):
     persist_env: bool = True
 
 
+class DhanAutoLoginRequest(BaseModel):
+    client_id: str = Field(min_length=4, max_length=64)
+    pin: str = Field(min_length=4, max_length=12)
+    totp_secret: str = Field(min_length=8, max_length=128)
+    persist_env: bool = True
+
+
 class ProviderSwitchRequest(BaseModel):
     provider: Literal["sample", "dhan", "external"]
 
@@ -49,22 +57,63 @@ def provider_health():
 @router.post("/provider/dhan/connect", tags=["System"])
 def connect_dhan_live(req: DhanConnectRequest):
     """Verify DhanHQ v2 credentials against /v2/profile and activate live market data."""
-    settings = get_settings()
-    candidate = DhanMarketDataProvider(
+    candidate = _build_dhan_provider(
         client_id=req.client_id,
         access_token=req.access_token,
-        base_url=settings.dhan_base_url,
-        timeout_seconds=settings.dhan_timeout_seconds,
-        stale_threshold_seconds=settings.stale_data_threshold_seconds,
     )
     verification = candidate.verify_connection()
     set_active_provider(candidate)
     if req.persist_env:
         persist_dhan_env(req.client_id, req.access_token, provider_mode="dhan")
+        get_settings.cache_clear()
     return {
         "connected": True,
         "provider": candidate.provider_name,
         "persisted_to_env": req.persist_env,
+        "verification": verification,
+        "health": candidate.health_check(),
+    }
+
+
+@router.post("/provider/dhan/renew", tags=["System"])
+def renew_dhan_token():
+    """Extend active Dhan JWT via /v2/RenewToken (or regenerate via TOTP if configured)."""
+    provider = get_market_data_provider()
+    if not isinstance(provider, DhanMarketDataProvider):
+        raise HTTPException(status_code=400, detail="Dhan live provider is not currently active.")
+    res = provider.renew_access_token(allow_totp_fallback=True)
+    return {
+        **res,
+        "health": provider.health_check(),
+    }
+
+
+@router.post("/provider/dhan/configure-auto-login", tags=["System"])
+def configure_dhan_auto_login(req: DhanAutoLoginRequest):
+    """Configure Dhan Client ID + PIN + TOTP secret for 100% automatic daily token generation."""
+    candidate = _build_dhan_provider(
+        client_id=req.client_id,
+        access_token="",
+        pin=req.pin,
+        totp_secret=req.totp_secret,
+    )
+    token_res = candidate.generate_access_token_totp()
+    verification = candidate.verify_connection()
+    set_active_provider(candidate)
+    if req.persist_env:
+        persist_dhan_env(
+            client_id=req.client_id,
+            access_token=candidate.access_token,
+            provider_mode="dhan",
+            pin=req.pin,
+            totp_secret=req.totp_secret,
+        )
+        get_settings.cache_clear()
+    return {
+        "connected": True,
+        "provider": candidate.provider_name,
+        "persisted_to_env": req.persist_env,
+        "refresh": token_res,
         "verification": verification,
         "health": candidate.health_check(),
     }
@@ -163,7 +212,7 @@ def get_oi_statistics(
 def get_oi_charts(
     symbol: str = Query(default="NIFTY", min_length=2, max_length=32),
     expiry: Optional[str] = Query(default=None),
-    interval: str = Query(default="15m", pattern="^(1m|3m|5m|15m|30m|1h|1d)$"),
+    interval: str = Query(default="5m", pattern="^(1m|3m|5m|15m|30m|1h|1d)$"),
     service: MarketAnalyticsService = Depends(get_market_service),
 ):
     return service.get_oi_charts(symbol=symbol, expiry=expiry, interval=interval)
@@ -172,8 +221,8 @@ def get_oi_charts(
 @router.get("/advance-chart")
 def get_advance_chart(
     symbol: str = Query(default="NIFTY", min_length=2, max_length=32),
-    interval: str = Query(default="3m", pattern="^(1m|3m|5m|15m|30m|1h|1d)$"),
-    range_key: str = Query(default="5d", pattern="^(1d|5d|1m|3m|6m|1y|5y)$"),
+    interval: str = Query(default="5m", pattern="^(1m|3m|5m|15m|30m|1h|1d)$"),
+    range_key: str = Query(default="1d", pattern="^(1d|5d|1m|3m|6m|1y|5y)$"),
     service: MarketAnalyticsService = Depends(get_market_service),
 ):
     """Return dense OHLCV + OI series for the multi-pane Advance Chart terminal."""
@@ -311,7 +360,7 @@ def get_historical_data(
     symbol: str = Query(default="NIFTY", min_length=2, max_length=32),
     dataset_type: str = Query(default="oi", pattern="^(oi|option_chain|futures|premium)$"),
     date: Optional[str] = Query(default=None),
-    interval: str = Query(default="15m", pattern="^(1m|3m|5m|15m|30m|1h|1d)$"),
+    interval: str = Query(default="5m", pattern="^(1m|3m|5m|15m|30m|1h|1d)$"),
     service: MarketAnalyticsService = Depends(get_market_service),
 ):
     return service.get_historical_data(
@@ -336,7 +385,7 @@ def get_connecting_dots(
     symbol: str = Query(default="BANKNIFTY", min_length=2, max_length=32),
     mode: str = Query(default="live", pattern="^(live|historical)$"),
     date: Optional[str] = Query(default=None),
-    interval: str = Query(default="3m", pattern="^(1m|3m|5m|15m|30m|1h)$"),
+    interval: str = Query(default="5m", pattern="^(1m|3m|5m|15m|30m|1h)$"),
     service: MarketAnalyticsService = Depends(get_market_service),
 ):
     return service.get_connecting_dots(

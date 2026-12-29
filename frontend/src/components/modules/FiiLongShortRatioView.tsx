@@ -5,9 +5,11 @@ import {
   createChart,
   ColorType,
   CrosshairMode,
+  TickMarkType,
   type IChartApi,
   type Time,
 } from "lightweight-charts";
+import { createIstChartLocalization, formatChartTickMark } from "@/lib/chartTime";
 import { Crosshair, Download, RefreshCw, RotateCcw } from "lucide-react";
 import { apiFetch, buildQuery } from "@/lib/api";
 import { useMarket } from "@/context/MarketContext";
@@ -88,8 +90,11 @@ export function FiiLongShortRatioView() {
         vertLines: { visible: false },
         horzLines: { color: isLight ? "#e2e8f0" : "#17233b" },
       },
+      localization: createIstChartLocalization(true),
       crosshair: {
         mode: crosshairOn ? CrosshairMode.Normal : CrosshairMode.Hidden,
+        vertLine: { labelBackgroundColor: "#131722" },
+        horzLine: { labelBackgroundColor: "#131722" },
       },
       leftPriceScale: {
         visible: true,
@@ -101,6 +106,8 @@ export function FiiLongShortRatioView() {
       },
       timeScale: {
         borderColor: isLight ? "#cbd5e1" : "#1e2a45",
+        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+          formatChartTickMark(time, tickMarkType, true),
       },
     });
     chartApiRef.current = chart;
@@ -166,7 +173,7 @@ export function FiiLongShortRatioView() {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">FII Long Short Ratio</h1>
         <span className="text-slate-600">|</span>

@@ -109,7 +109,7 @@ export function FiiDiiCapitalMarketView() {
   const startIdx = (safePage - 1) * rowsPerPage;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {/* Page Header */}
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">Capital Market</h1>
@@ -128,7 +128,7 @@ export function FiiDiiCapitalMarketView() {
           }}
         />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {/* Dual Bar Charts Card */}
           <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">

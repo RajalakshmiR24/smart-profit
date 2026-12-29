@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # DhanHQ v2 Live Data Credentials (https://web.dhan.co -> My Profile -> DhanHQ Trading APIs)
     dhan_client_id: str = ""
     dhan_access_token: str = ""
+    dhan_pin: str = ""
+    dhan_totp_secret: str = ""
+    dhan_auto_renew_hours: float = 12.0
     dhan_base_url: str = "https://api.dhan.co/v2"
     dhan_timeout_seconds: int = 10
 

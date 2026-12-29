@@ -117,14 +117,14 @@ export function IntervalWiseOiView() {
     }));
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">Interval Wise Oi</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Options Analysis</span>
       </div>
 
-      <form onSubmit={handleGo} className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-3 shadow-sm">
+      <form onSubmit={handleGo} className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-3 py-2 shadow-sm">
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-44">
             <label className="mb-1.5 block text-[11px] font-medium text-slate-400">Name</label>

@@ -9,7 +9,7 @@ export function DataSourceBanner({ meta }: { meta: DataMeta | null }) {
 
   if (meta.is_mock) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 bg-amber-500/10 px-4 py-1.5 text-[11px] text-amber-200">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 bg-amber-500/10 px-3 py-1 text-[11px] text-amber-200">
         <div className="flex items-center gap-2">
           <Info className="h-3.5 w-3.5 shrink-0 text-amber-400" />
           <span>
@@ -24,7 +24,7 @@ export function DataSourceBanner({ meta }: { meta: DataMeta | null }) {
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/25 bg-emerald-500/10 px-4 py-1.5 text-[11px] text-emerald-200">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[11px] text-emerald-200">
       <div className="flex items-center gap-2">
         <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
         <span>{meta.data_label}</span>

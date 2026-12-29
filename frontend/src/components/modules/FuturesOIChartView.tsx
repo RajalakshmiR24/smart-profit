@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { createChart, ColorType, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
+import { createChart, ColorType, TickMarkType, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
+import { createIstChartLocalization, formatChartTickMark } from "@/lib/chartTime";
 import { Download, RefreshCw } from "lucide-react";
 import { apiFetch, buildQuery } from "@/lib/api";
 import { useMarket } from "@/context/MarketContext";
@@ -10,6 +11,7 @@ import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import type { FuturesAnalysisResponse } from "@/components/modules/FuturesOIAnalysisView";
 
 export function FuturesOIChartView() {
@@ -71,6 +73,13 @@ export function FuturesOIChartView() {
 
     const isLight = theme === "light";
     const charts: IChartApi[] = [];
+    const istLocalization = createIstChartLocalization(false);
+    const istTickFormatter = (time: Time, tickMarkType: TickMarkType) =>
+      formatChartTickMark(time, tickMarkType, false);
+    const istCrosshair = {
+      vertLine: { labelBackgroundColor: "#131722" },
+      horzLine: { labelBackgroundColor: "#131722" },
+    };
     const mainChart = createChart(chartContainerRef.current, {
       width: chartContainerRef.current.clientWidth || 900,
       height: 390,
@@ -84,6 +93,8 @@ export function FuturesOIChartView() {
         vertLines: { visible: false },
         horzLines: { color: isLight ? "#eef2f6" : "#19243d" },
       },
+      localization: istLocalization,
+      crosshair: istCrosshair,
       leftPriceScale: {
         visible: true,
         borderColor: isLight ? "#e2e8f0" : "#1e2a45",
@@ -96,6 +107,7 @@ export function FuturesOIChartView() {
         borderColor: isLight ? "#e2e8f0" : "#1e2a45",
         timeVisible: true,
         secondsVisible: false,
+        tickMarkFormatter: istTickFormatter,
       },
     });
     charts.push(mainChart);
@@ -167,9 +179,11 @@ export function FuturesOIChartView() {
           vertLines: { visible: false },
           horzLines: { color: isLight ? "#eef2f6" : "#19243d" },
         },
+        localization: istLocalization,
+        crosshair: istCrosshair,
         leftPriceScale: { visible: true, borderColor: isLight ? "#e2e8f0" : "#1e2a45" },
         rightPriceScale: { visible: false },
-        timeScale: { borderColor: isLight ? "#e2e8f0" : "#1e2a45", timeVisible: true },
+        timeScale: { borderColor: isLight ? "#e2e8f0" : "#1e2a45", timeVisible: true, secondsVisible: false, tickMarkFormatter: istTickFormatter },
       });
       charts.push(volChart);
 
@@ -227,7 +241,7 @@ export function FuturesOIChartView() {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">Oi Chart</h1>
         <span className="text-slate-600">|</span>
@@ -235,7 +249,7 @@ export function FuturesOIChartView() {
       </div>
 
       {/* Matching Filter Bar */}
-      <form onSubmit={handleGo} className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-3 shadow-sm">
+      <form onSubmit={handleGo} className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-3 py-2 shadow-sm">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
           <div className="lg:col-span-2">
             <div className="mb-1.5 text-[11px] font-medium text-slate-400">Mode</div>
@@ -253,12 +267,7 @@ export function FuturesOIChartView() {
 
           <div className="lg:col-span-2">
             <label htmlFor="fc-symbol" className="mb-1.5 block text-[11px] font-medium text-slate-400">Name</label>
-            <Select id="fc-symbol" className="w-full" value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-              <option value="NIFTY" className="bg-[#0e1628]">NIFTY</option>
-              <option value="BANKNIFTY" className="bg-[#0e1628]">BANKNIFTY</option>
-              <option value="FINNIFTY" className="bg-[#0e1628]">FINNIFTY</option>
-              <option value="MIDCPNIFTY" className="bg-[#0e1628]">MIDCPNIFTY</option>
-            </Select>
+            <FuturesNameSelect id="fc-symbol" value={symbol} onChange={setSymbol} />
           </div>
 
           <div className="lg:col-span-2">

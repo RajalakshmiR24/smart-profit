@@ -85,7 +85,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <DataSourceBanner meta={meta} />
         </div>
         <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
-          <div className="p-3 lg:p-4 max-w-[1600px] w-full mx-auto">
+          <div className="px-2 py-2 lg:px-2.5 lg:py-2 w-full">
             {children}
           </div>
         </main>

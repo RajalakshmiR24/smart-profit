@@ -76,7 +76,7 @@ export default function AdvancedAnalyticsPage() {
   const { straddle_strangle, participant_oi, fii_dii_activity, eod_oi_analysis, active_strikes_iv, market_breadth } = data;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold tracking-tight text-white">Advanced Analytics — {data.symbol}</h1>
@@ -100,7 +100,7 @@ export default function AdvancedAnalyticsPage() {
       </div>
 
       {tab === "straddle" && (
-        <div className="space-y-4">
+        <div className="space-y-2.5">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] p-3">
               <div className="text-[10px] uppercase text-slate-400">ATM Straddle ({straddle_strangle.atm_strike})</div>
@@ -245,7 +245,7 @@ export default function AdvancedAnalyticsPage() {
       )}
 
       {tab === "breadth" && (
-        <div className="space-y-4">
+        <div className="space-y-2.5">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
               <div className="text-[10px] uppercase text-emerald-300">Advances / Declines</div>

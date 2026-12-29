@@ -192,14 +192,14 @@ export function OiExpiryStrategyView() {
   const selectedRows = (chain?.strikes ?? []).slice(0, pairCount);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">Oi Expiry Strategy</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Options Analysis</span>
       </div>
 
-      <form onSubmit={handleGo} className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-3 shadow-sm">
+      <form onSubmit={handleGo} className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-3 py-2 shadow-sm">
         <div className="flex flex-wrap items-end gap-3 relative">
           <div className="w-44">
             <div className="mb-1.5 text-[11px] font-medium text-slate-400">Mode</div>

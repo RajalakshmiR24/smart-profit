@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import { createChart, ColorType, type Time } from "lightweight-charts";
+import { createChart, ColorType, TickMarkType, type Time } from "lightweight-charts";
+import { createIstChartLocalization, formatChartTickMark } from "@/lib/chartTime";
 import { useTheme } from "@/context/ThemeContext";
 
 export interface CandlePoint {
@@ -41,9 +42,10 @@ export function PriceChart({
         vertLines: { color: isLight ? "#eef2f6" : "#162038" },
         horzLines: { color: isLight ? "#eef2f6" : "#162038" },
       },
+      localization: createIstChartLocalization(false),
       crosshair: {
-        vertLine: { color: "#38bdf8", labelBackgroundColor: isLight ? "#f1f5f9" : "#0e1628" },
-        horzLine: { color: "#38bdf8", labelBackgroundColor: isLight ? "#f1f5f9" : "#0e1628" },
+        vertLine: { color: "#38bdf8", labelBackgroundColor: "#131722" },
+        horzLine: { color: "#38bdf8", labelBackgroundColor: "#131722" },
       },
       rightPriceScale: {
         borderColor: isLight ? "#e2e8f0" : "#1e2a45",
@@ -52,6 +54,8 @@ export function PriceChart({
         borderColor: isLight ? "#e2e8f0" : "#1e2a45",
         timeVisible: true,
         secondsVisible: false,
+        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+          formatChartTickMark(time, tickMarkType, false),
       },
       handleScroll: {
         mouseWheel: true,

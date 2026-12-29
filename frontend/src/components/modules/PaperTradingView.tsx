@@ -284,7 +284,7 @@ export function PaperTradingView() {
   const isMock = summary?.meta.is_mock ?? true;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm">
@@ -360,7 +360,7 @@ export function PaperTradingView() {
       ) : error || !acct || !summary ? (
         <ErrorState message={error || "Failed to load desk."} onRetry={() => setSyncTick((n) => n + 1)} />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {/* KPI Strip */}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6 tabular-nums">
             <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] p-3">

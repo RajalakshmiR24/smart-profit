@@ -73,7 +73,7 @@ export default function DashboardPage() {
     activity_summary.long_unwinding_count;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       {/* Header strip */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -99,7 +99,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Primary Indices Overview */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
         {indices.map((idx) => {
           const isUp = idx.change >= 0;
           return (
@@ -107,7 +107,7 @@ export default function DashboardPage() {
               key={idx.symbol}
               type="button"
               onClick={() => setInstrument(idx.symbol)}
-              className="group rounded-lg border border-[#1e2a45] bg-[#0e1628] p-3.5 text-left transition-colors hover:border-sky-500/40 cursor-pointer"
+              className="group rounded-lg border border-[#1e2a45] bg-[#0e1628] p-2.5 text-left transition-colors hover:border-sky-500/40 cursor-pointer"
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -160,7 +160,7 @@ export default function DashboardPage() {
           <OITrendChart data={intraday_chart} height={290} />
         </DashboardCard>
 
-        <div className="space-y-3">
+        <div className="space-y-2">
           <DashboardCard
             title="Market Sentiment"
             subtitle="Composite score from PCR, breadth & India VIX"

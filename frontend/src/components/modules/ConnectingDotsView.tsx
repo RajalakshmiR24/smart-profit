@@ -124,14 +124,14 @@ export function ConnectingDotsView() {
   const [mode, setMode] = useState<"live" | "historical">("live");
   const [symbol, setSymbol] = useState<string>("BANKNIFTY");
   const [selectedDate, setSelectedDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
-  const [interval, setInterval] = useState<string>("3m");
+  const [interval, setInterval] = useState<string>("5m");
 
   // Active committed query
   const [query, setQuery] = useState({
     mode: "live" as "live" | "historical",
     symbol: "BANKNIFTY",
     date: new Date().toISOString().slice(0, 10),
-    interval: "3m",
+    interval: "5m",
     nonce: 0,
   });
 
@@ -189,7 +189,7 @@ export function ConnectingDotsView() {
   const visibleRows = rows.slice(startIdx, endIdx);
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-2">
       {/* Breadcrumb header matching "Connecting Dots | Tool" */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm">
@@ -213,7 +213,7 @@ export function ConnectingDotsView() {
       {/* Filter Bar Card */}
       <form
         onSubmit={handleGo}
-        className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-3 shadow-sm"
+        className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-3 py-2 shadow-sm"
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
           {/* Mode radio buttons */}
@@ -319,22 +319,32 @@ export function ConnectingDotsView() {
           onRetry={() => setQuery((q) => ({ ...q, nonce: Date.now() }))}
         />
       ) : (
-        <div className="overflow-hidden rounded-lg border border-[#1e2a45] bg-[#0e1628] shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-center text-xs tabular-nums">
-              <thead>
-                <tr className="border-b border-[#1e2a45] bg-[#0a1222] text-[11px] font-semibold text-slate-300">
-                  <th className="px-2.5 py-3 text-center w-10">#</th>
-                  <th className="px-3 py-3 text-left whitespace-nowrap">Date Time</th>
-                  <th className="px-3 py-3 text-center whitespace-nowrap">Trend</th>
+        <div className="flex flex-col overflow-hidden rounded-lg border border-[#1e2a45] bg-[#0e1628] shadow-sm">
+          {/* Fixed-height independent scroll container (header stays sticky, pagination stays pinned below) */}
+          <div className="h-[calc(100vh-260px)] min-h-[340px] max-h-[680px] overflow-auto overscroll-contain">
+            <table className="w-full border-separate border-spacing-0 text-center text-xs tabular-nums">
+              <thead className="sticky top-0 z-10">
+                <tr className="text-[11px] font-semibold text-slate-300">
+                  <th className="sticky top-0 z-10 w-10 border-b border-[#1e2a45] bg-[#0a1222] px-2.5 py-3 text-center">
+                    #
+                  </th>
+                  <th className="sticky top-0 z-10 border-b border-[#1e2a45] bg-[#0a1222] px-3 py-3 text-left whitespace-nowrap">
+                    Date Time
+                  </th>
+                  <th className="sticky top-0 z-10 border-b border-[#1e2a45] bg-[#0a1222] px-3 py-3 text-center whitespace-nowrap">
+                    Trend
+                  </th>
                   {SIGNAL_COLUMNS.map((col) => (
-                    <th key={col.key} className="px-2.5 py-3 text-center whitespace-nowrap">
+                    <th
+                      key={col.key}
+                      className="sticky top-0 z-10 border-b border-[#1e2a45] bg-[#0a1222] px-2.5 py-3 text-center whitespace-nowrap"
+                    >
                       {col.label}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1e2a45]/60">
+              <tbody>
                 {visibleRows.map((row) => {
                   const isExtBull = row.trend === "Ext. Bullish";
                   const isExtBear = row.trend === "Ext. Bearish";
@@ -347,11 +357,13 @@ export function ConnectingDotsView() {
                         isExtBear && "bg-rose-500/12"
                       )}
                     >
-                      <td className="px-2.5 py-2 text-[11px] text-slate-400">{row.index}</td>
-                      <td className="px-3 py-2 text-left text-[11px] font-medium text-slate-200 whitespace-nowrap">
+                      <td className="border-b border-[#1e2a45]/60 px-2.5 py-2 text-[11px] text-slate-400">
+                        {row.index}
+                      </td>
+                      <td className="border-b border-[#1e2a45]/60 px-3 py-2 text-left text-[11px] font-medium text-slate-200 whitespace-nowrap">
                         {row.date_time}
                       </td>
-                      <td className="px-3 py-2 text-center">
+                      <td className="border-b border-[#1e2a45]/60 px-3 py-2 text-center">
                         <TrendPill trend={row.trend} />
                       </td>
                       {SIGNAL_COLUMNS.map((col) => {
@@ -362,7 +374,7 @@ export function ConnectingDotsView() {
                             ? row.notes.price
                             : row.notes.summary;
                         return (
-                          <td key={col.key} className="px-2.5 py-2 text-center">
+                          <td key={col.key} className="border-b border-[#1e2a45]/60 px-2.5 py-2 text-center">
                             <SignalBox dir={row[col.key]} title={`${col.label}: ${row[col.key]} (${note})`} />
                           </td>
                         );
@@ -374,8 +386,8 @@ export function ConnectingDotsView() {
             </table>
           </div>
 
-          {/* Pagination Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1e2a45] bg-[#0a1222] px-4 py-2.5 text-xs text-slate-400">
+          {/* Pinned Pagination Footer */}
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-[#1e2a45] bg-[#0a1222] px-4 py-2.5 text-xs text-slate-400">
             <div className="flex items-center gap-2">
               <span>Rows per page:</span>
               <Select
@@ -422,32 +434,26 @@ export function ConnectingDotsView() {
         </div>
       )}
 
-      {/* Signals Legend Card matching screenshot */}
-      <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-3.5 shadow-sm">
-        <div className="mb-2.5 text-xs font-semibold text-slate-200">Signals</div>
+      {/* Signals Legend Card */}
+      <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-3 py-2 shadow-sm">
         <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-white">
-          <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#22a03c] px-2.5 py-1">
-            Ext. Bullish <ArrowUp className="h-3 w-3" strokeWidth={2.75} /> = Extreme Bullish
+          <span className="text-xs font-semibold text-slate-200 mr-1">Signals:</span>
+          <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#22a03c] px-2 py-0.5">
+            Ext. Bullish <ArrowUp className="h-3 w-3" strokeWidth={2.75} />
           </span>
-          <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#e53924] px-2.5 py-1">
-            Ext. Bearish <ArrowDown className="h-3 w-3" strokeWidth={2.75} /> = Extreme Bearish
+          <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#e53924] px-2 py-0.5">
+            Ext. Bearish <ArrowDown className="h-3 w-3" strokeWidth={2.75} />
           </span>
-          <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#2fb344] px-2.5 py-1">
-            <ArrowUp className="h-3 w-3" strokeWidth={2.75} /> = Bullish
+          <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#2fb344] px-2 py-0.5">
+            <ArrowUp className="h-3 w-3" strokeWidth={2.75} /> Bullish
           </span>
-          <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#e53924] px-2.5 py-1">
-            <ArrowDown className="h-3 w-3" strokeWidth={2.75} /> = Bearish
+          <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#e53924] px-2 py-0.5">
+            <ArrowDown className="h-3 w-3" strokeWidth={2.75} /> Bearish
           </span>
-          <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#0b3a75] px-2.5 py-1">
-            <ArrowLeftRight className="h-3 w-3" strokeWidth={2.5} /> = Neutral
+          <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#0b3a75] px-2 py-0.5">
+            <ArrowLeftRight className="h-3 w-3" strokeWidth={2.5} /> Neutral
           </span>
         </div>
-      </div>
-
-      {/* Branded Footer */}
-      <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-2.5 text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
-        <span>Smart Profit — Institutional OI & Derivatives Analytics</span>
-        <span className="text-[10px] text-slate-500">Signals derived from active market data provider (sample mode disclosed above)</span>
       </div>
     </div>
   );

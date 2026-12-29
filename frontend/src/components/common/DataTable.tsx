@@ -87,7 +87,7 @@ export function DataTable<T>({
   };
 
   return (
-    <div className={cn("space-y-2.5", className)}>
+    <div className={cn("space-y-2", className)}>
       {searchable && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="relative w-full max-w-xs">
@@ -132,7 +132,7 @@ export function DataTable<T>({
                     <th
                       key={col.key}
                       className={cn(
-                        "whitespace-nowrap border-b border-[#1e2a45] px-2.5 py-2",
+                        "whitespace-nowrap border-b border-[#1e2a45] px-2 py-1.5",
                         alignClass,
                         col.className
                       )}
@@ -175,7 +175,7 @@ export function DataTable<T>({
                     <td
                       key={col.key}
                       className={cn(
-                        "whitespace-nowrap px-2.5 py-2 text-[11px] tabular-nums",
+                        "whitespace-nowrap px-2 py-1.5 text-[11px] tabular-nums",
                         col.align === "right" && "text-right",
                         col.align === "center" && "text-center",
                         col.className

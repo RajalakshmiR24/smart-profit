@@ -17,6 +17,7 @@ from app.core.security import decode_token
 from app.models import market as _market_models  # noqa: F401
 from app.models import paper_trading as _paper_models  # noqa: F401
 from app.models import user as _user_models  # noqa: F401
+from app.providers.dhan_provider import DhanMarketDataProvider
 from app.providers.factory import get_market_data_provider
 from app.services.market_service import MarketAnalyticsService
 from app.websocket.manager import ws_manager
@@ -56,19 +57,42 @@ async def _market_broadcast_loop() -> None:
         await asyncio.sleep(12)
 
 
+async def _dhan_token_auto_renew_loop() -> None:
+    """Periodically renew active Dhan JWT tokens well before the 24h expiry window."""
+    # Small startup delay so app boots immediately
+    await asyncio.sleep(5)
+    interval_seconds = max(1800.0, float(settings.dhan_auto_renew_hours) * 3600.0)
+    while True:
+        try:
+            provider = get_market_data_provider()
+            if isinstance(provider, DhanMarketDataProvider) and provider._is_configured():
+                res = await asyncio.to_thread(provider.renew_access_token, True)
+                logger.info(
+                    "Dhan token auto-refresh succeeded (mode=%s, expiry=%s)",
+                    res.get("mode"),
+                    res.get("expiry_time"),
+                )
+        except Exception as exc:
+            logger.warning("Dhan token auto-refresh skipped/failed: %s", exc)
+        await asyncio.sleep(interval_seconds)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # Ensure schema exists for local SQLite dev; use Alembic migrations in PostgreSQL prod
     if settings.database_url.startswith("sqlite"):
         Base.metadata.create_all(bind=engine)
     broadcast_task = asyncio.create_task(_market_broadcast_loop())
+    renew_task = asyncio.create_task(_dhan_token_auto_renew_loop())
     logger.info("Smart Profit API started (provider=%s, env=%s)", settings.market_data_provider, settings.environment)
     yield
     broadcast_task.cancel()
-    try:
-        await broadcast_task
-    except asyncio.CancelledError:
-        pass
+    renew_task.cancel()
+    for task in (broadcast_task, renew_task):
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 def create_app() -> FastAPI:

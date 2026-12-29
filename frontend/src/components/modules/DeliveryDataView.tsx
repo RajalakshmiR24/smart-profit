@@ -136,7 +136,7 @@ export function DeliveryDataView() {
   const visible = rows.slice(start, start + rowsPerPage);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">Delivery data</h1>
         <span className="text-slate-600">|</span>
@@ -144,7 +144,7 @@ export function DeliveryDataView() {
       </div>
 
       {/* Filter Bar */}
-      <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-3 shadow-sm">
+      <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-3 py-2 shadow-sm">
         <div className="flex flex-wrap items-end gap-5">
           <div>
             <div className="mb-1.5 text-[11px] font-medium text-slate-400">Search Type</div>

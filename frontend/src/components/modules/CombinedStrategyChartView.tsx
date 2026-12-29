@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { createChart, ColorType, type SeriesMarker, type Time } from "lightweight-charts";
+import { createChart, ColorType, TickMarkType, type SeriesMarker, type Time } from "lightweight-charts";
+import { createIstChartLocalization, formatChartTickMark } from "@/lib/chartTime";
 import { Download } from "lucide-react";
 import { apiFetch, buildQuery } from "@/lib/api";
 import { useMarket } from "@/context/MarketContext";
@@ -33,7 +34,7 @@ export function CombinedStrategyChartView({ modeKind }: { modeKind: "straddle" |
   const [symbol, setSymbol] = useState("BANKNIFTY");
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [expiry, setExpiry] = useState("");
-  const [interval, setInterval] = useState("3m");
+  const [interval, setInterval] = useState("5m");
   const [strike, setStrike] = useState("");
   const [callStrike, setCallStrike] = useState("");
   const [putStrike, setPutStrike] = useState("");
@@ -43,7 +44,7 @@ export function CombinedStrategyChartView({ modeKind }: { modeKind: "straddle" |
   const [query, setQuery] = useState({
     symbol: "BANKNIFTY",
     expiry: "",
-    interval: "3m",
+    interval: "5m",
     strike: "",
     callStrike: "",
     putStrike: "",
@@ -157,8 +158,19 @@ export function CombinedStrategyChartView({ modeKind }: { modeKind: "straddle" |
         vertLines: { visible: false },
         horzLines: { color: isLight ? "#eef2f6" : "#151f36" },
       },
+      localization: createIstChartLocalization(false),
+      crosshair: {
+        vertLine: { labelBackgroundColor: "#131722" },
+        horzLine: { labelBackgroundColor: "#131722" },
+      },
       rightPriceScale: { borderColor: isLight ? "#e2e8f0" : "#1e2a45" },
-      timeScale: { borderColor: isLight ? "#e2e8f0" : "#1e2a45", timeVisible: true },
+      timeScale: {
+        borderColor: isLight ? "#e2e8f0" : "#1e2a45",
+        timeVisible: true,
+        secondsVisible: false,
+        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+          formatChartTickMark(time, tickMarkType, false),
+      },
     });
 
     const candleSeries = chart.addCandlestickSeries({
@@ -229,14 +241,14 @@ export function CombinedStrategyChartView({ modeKind }: { modeKind: "straddle" |
       : `${symbol} ${callStrike || ""} CE x ${putStrike || ""} PE`;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">{title}</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Strategies</span>
       </div>
 
-      <form onSubmit={handleGo} className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-3 shadow-sm">
+      <form onSubmit={handleGo} className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-3 py-2 shadow-sm">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
           <div className="lg:col-span-2">
             <div className="mb-1.5 text-[11px] font-medium text-slate-400">Mode</div>

@@ -1,8 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { LogOut, Menu, Moon, RefreshCw, Settings, Sun, User } from "lucide-react";
+import { ChevronDown, LogOut, Menu, Moon, RefreshCw, Sun, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MarketStatus } from "@/components/market/MarketStatus";
 import { InstrumentSelector } from "@/components/market/InstrumentSelector";
@@ -26,11 +26,31 @@ export function Header() {
   } = useMarket();
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
 
   return (
-    <header className="shrink-0 z-20 border-b border-[#1e2a45] bg-[#0a1120]/95 backdrop-blur">
+    <header className="shrink-0 z-40 border-b border-[#1e2a45] bg-[#0a1120]/95 backdrop-blur">
       {/* Row 1: Primary controls & utility actions */}
-      <div className="flex h-12 items-center justify-between gap-3 px-3 lg:px-4">
+      <div className="flex h-11 items-center justify-between gap-2 px-2.5 lg:px-3">
         {/* Left: Menu trigger + Market Status + Global selectors */}
         <div className="flex min-w-0 shrink-0 items-center gap-2">
           <Button
@@ -54,79 +74,120 @@ export function Header() {
           </div>
         </div>
 
-        {/* Right: Auto-refresh, Theme, Refresh, Settings, User & Logout */}
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Button
-            variant={autoRefresh ? "bull" : "outline"}
-            size="sm"
-            onClick={() => setAutoRefresh(!autoRefresh)}
-            title="Toggle 30s automatic refresh"
-            className="hidden sm:inline-flex h-8 shrink-0 items-center gap-1.5 px-2.5 whitespace-nowrap"
-          >
-            <span
-              className={cn(
-                "h-1.5 w-1.5 rounded-full shrink-0",
-                autoRefresh ? "bg-emerald-400" : "bg-slate-500"
-              )}
-            />
-            <span className="hidden xl:inline">Auto:</span>
-            <span>{autoRefresh ? "ON" : "OFF"}</span>
-          </Button>
-
-          <span className="hidden sm:block mx-0.5 h-4 border-l border-[#1e2a45] shrink-0" aria-hidden="true" />
-
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={toggleTheme}
-            title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            className="shrink-0"
-          >
-            {theme === "dark" ? (
-              <Sun className="h-3.5 w-3.5 text-amber-400" />
-            ) : (
-              <Moon className="h-3.5 w-3.5 text-slate-700" />
-            )}
-          </Button>
-
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={triggerRefresh}
-            title="Refresh data"
-            aria-label="Refresh data"
-            className="shrink-0"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-          </Button>
-
-          <Link href="/settings" aria-label="Settings" className="shrink-0">
-            <Button variant="outline" size="icon" title="Settings & Provider Health">
-              <Settings className="h-3.5 w-3.5" />
-            </Button>
-          </Link>
-
+        {/* Right: Single User dropdown menu containing Auto Refresh, Theme, Refresh & Sign out */}
+        <div className="relative flex shrink-0 items-center" ref={menuRef}>
           {user ? (
-            <div className="flex shrink-0 items-center gap-1.5 pl-1">
-              <span
-                className="hidden md:inline-flex h-8 max-w-[152px] items-center gap-1.5 rounded-md border border-[#1e2a45] bg-[#0e1628] px-2.5 text-[11px] font-medium text-slate-200"
+            <>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
                 title={user.full_name}
+                className={cn(
+                  "inline-flex h-8 max-w-[180px] items-center gap-1.5 rounded-md border border-[#1e2a45] bg-[#0e1628] px-2.5 text-[11px] font-medium text-slate-200 transition-colors hover:bg-[#141f38] cursor-pointer",
+                  menuOpen && "border-sky-500/50 bg-[#141f38]"
+                )}
               >
-                <User className="h-3 w-3 text-sky-400 shrink-0" />
-                <span className="hidden xl:inline truncate">{user.full_name}</span>
-              </span>
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={logout}
-                title="Sign out"
-                aria-label="Sign out"
-                className="shrink-0"
-              >
-                <LogOut className="h-3.5 w-3.5 text-slate-400" />
-              </Button>
-            </div>
+                <User className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                <span className="hidden sm:inline truncate">{user.full_name}</span>
+                <ChevronDown
+                  className={cn(
+                    "h-3 w-3 shrink-0 text-slate-400 transition-transform",
+                    menuOpen && "rotate-180"
+                  )}
+                />
+              </button>
+
+              {menuOpen && (
+                <div
+                  role="menu"
+                  aria-label="User menu"
+                  className="absolute right-0 top-full z-50 mt-1.5 w-56 overflow-hidden rounded-lg border border-[#1e2a45] bg-[#0e1628] py-1 shadow-lg"
+                >
+                  <div className="border-b border-[#1e2a45] px-3 py-2">
+                    <div className="truncate text-xs font-semibold text-white">{user.full_name}</div>
+                    {user.email && (
+                      <div className="truncate text-[10px] text-slate-400">{user.email}</div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setAutoRefresh(!autoRefresh)}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-slate-200 transition-colors hover:bg-[#141f38] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <span
+                        className={cn(
+                          "h-2 w-2 rounded-full shrink-0",
+                          autoRefresh ? "bg-emerald-400" : "bg-slate-500"
+                        )}
+                      />
+                      <span>Auto Refresh</span>
+                    </span>
+                    <span
+                      className={cn(
+                        "rounded px-1.5 py-0.5 text-[10px] font-semibold",
+                        autoRefresh
+                          ? "bg-emerald-500/15 text-emerald-400"
+                          : "bg-slate-500/15 text-slate-400"
+                      )}
+                    >
+                      {autoRefresh ? "ON" : "OFF"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={toggleTheme}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-slate-200 transition-colors hover:bg-[#141f38] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      {theme === "dark" ? (
+                        <Sun className="h-3.5 w-3.5 text-amber-400" />
+                      ) : (
+                        <Moon className="h-3.5 w-3.5 text-slate-500" />
+                      )}
+                      <span>Theme</span>
+                    </span>
+                    <span className="text-[10px] font-medium text-slate-400">
+                      {theme === "dark" ? "Light Mode" : "Dark Mode"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      triggerRefresh();
+                      setMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-slate-200 transition-colors hover:bg-[#141f38] cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 text-sky-400" />
+                    <span>Refresh Data</span>
+                  </button>
+
+                  <div className="my-1 border-t border-[#1e2a45]" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      logout();
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-rose-400 transition-colors hover:bg-rose-500/10 cursor-pointer"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              )}
+            </>
           ) : (
             <Link href="/login" className="shrink-0 pl-1">
               <Button variant="default" size="sm" className="h-8 whitespace-nowrap">
@@ -139,7 +200,7 @@ export function Header() {
 
       {/* Row 2: Dedicated live index ticker strip (never overlaps controls) */}
       {liveTickers.length > 0 && (
-        <div className="hidden sm:flex h-8 items-center justify-between gap-4 border-t border-[#1e2a45] bg-[#0a1222] px-3 lg:px-4">
+        <div className="hidden sm:flex h-7 items-center justify-between gap-3 border-t border-[#1e2a45] bg-[#0a1222] px-2.5 lg:px-3">
           <div className="flex min-w-0 items-center gap-4 overflow-x-auto">
             {liveTickers.slice(0, 5).map((t, idx) => (
               <React.Fragment key={t.symbol}>

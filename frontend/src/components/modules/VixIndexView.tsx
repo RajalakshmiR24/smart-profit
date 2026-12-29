@@ -200,7 +200,7 @@ export function VixIndexView() {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">Vix &amp; Index</h1>
         <span className="text-slate-600">|</span>
@@ -209,7 +209,7 @@ export function VixIndexView() {
 
       <form
         onSubmit={handleGo}
-        className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-3 shadow-sm flex flex-wrap items-end justify-between gap-3"
+        className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-3 py-2 shadow-sm flex flex-wrap items-end justify-between gap-3"
       >
         <div className="flex flex-wrap items-end gap-5">
           <div>
@@ -269,7 +269,7 @@ export function VixIndexView() {
       ) : error || !data ? (
         <ErrorState message={error || "No data available."} onRetry={() => setQuery((q) => ({ ...q, tick: q.tick + 1 }))} />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
           <DualAxisVixChart
             title="India Vix Vs. Nifty"
             data={data.series}

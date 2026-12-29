@@ -15,16 +15,23 @@ to avoid hitting DhanHQ API rate limits during multi-widget polling.
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
+from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 import httpx
 
 from app.core.errors import AppError
 from app.providers.base import MarketDataProvider
+from app.providers.dhan_auth import (
+    generate_dhan_access_token_with_totp,
+    renew_dhan_access_token,
+)
 from app.services.oi_engine import (
     calculate_max_pain,
     calculate_pcr,
@@ -65,6 +72,42 @@ DHAN_EQUITY_MAP: list[dict[str, Any]] = [
 # India VIX index security ID on DhanHQ
 INDIA_VIX_SECURITY_ID = 21
 
+_FNO_UNIVERSE_PATH = Path(__file__).resolve().parent.parent / "data" / "dhan_fno_universe.json"
+
+
+def _load_dhan_fno_universe() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Load the full active Dhan F&O underlying universe (10 indices + 218+ stocks).
+
+    Falls back cleanly to the built-in curated list if the snapshot file is absent.
+    """
+    try:
+        if _FNO_UNIVERSE_PATH.exists():
+            raw = json.loads(_FNO_UNIVERSE_PATH.read_text(encoding="utf-8"))
+            indices = raw.get("indices") or []
+            stocks = raw.get("stocks") or []
+            if indices and stocks:
+                # Preserve curated metadata (sector labels, verified IDs) where available
+                idx_override = {s["symbol"]: s for s in DHAN_INDEX_MAP}
+                eq_override = {s["symbol"]: s for s in DHAN_EQUITY_MAP}
+                merged_idx = [
+                    {**item, **idx_override.get(item["symbol"], {}), "exchange": item.get("exchange", "NSE"), "instrument_type": "INDEX"}
+                    for item in indices
+                ]
+                merged_eq = [
+                    {**item, **eq_override.get(item["symbol"], {}), "exchange": item.get("exchange", "NSE"), "instrument_type": "EQUITY"}
+                    for item in stocks
+                ]
+                return merged_idx, merged_eq
+    except Exception as exc:
+        logger.warning("Failed to load Dhan F&O universe snapshot: %s", exc)
+    return (
+        [{**s, "exchange": "NSE", "instrument_type": "INDEX"} for s in DHAN_INDEX_MAP],
+        [{**s, "exchange": "NSE", "instrument_type": "EQUITY"} for s in DHAN_EQUITY_MAP],
+    )
+
+
+DHAN_FNO_INDICES, DHAN_FNO_STOCKS = _load_dhan_fno_universe()
+
 
 def _mask_secret(value: str) -> str:
     v = value.strip()
@@ -86,9 +129,15 @@ class DhanMarketDataProvider(MarketDataProvider):
         base_url: str = "https://api.dhan.co/v2",
         timeout_seconds: int = 10,
         stale_threshold_seconds: int = 180,
+        pin: str = "",
+        totp_secret: str = "",
+        on_token_refreshed: Callable[[str], None] | None = None,
     ) -> None:
         self.client_id = client_id.strip()
         self.access_token = access_token.strip()
+        self.pin = pin.strip()
+        self.totp_secret = totp_secret.strip()
+        self._on_token_refreshed = on_token_refreshed
         self.base_url = base_url.rstrip("/")
         self.timeout_seconds = timeout_seconds
         self.stale_threshold_seconds = stale_threshold_seconds
@@ -99,10 +148,15 @@ class DhanMarketDataProvider(MarketDataProvider):
         self.account_name: str | None = None
         self.data_plan: str | None = None
         self.data_validity: str | None = None
+        self.last_token_refresh_at: datetime | None = None
+        self.last_token_refresh_mode: str | None = None
+        self._token_lock = threading.Lock()
 
         self._spec_map: dict[str, dict[str, Any]] = {
-            **{s["symbol"]: {**s, "instrument_type": "INDEX"} for s in DHAN_INDEX_MAP},
+            **{s["symbol"]: {**s, "instrument_type": "EQUITY"} for s in DHAN_FNO_STOCKS},
+            **{s["symbol"]: {**s, "instrument_type": "INDEX"} for s in DHAN_FNO_INDICES},
             **{s["symbol"]: {**s, "instrument_type": "EQUITY"} for s in DHAN_EQUITY_MAP},
+            **{s["symbol"]: {**s, "instrument_type": "INDEX"} for s in DHAN_INDEX_MAP},
         }
         self._cache: dict[str, tuple[float, Any]] = {}
         self._stale_cache: dict[str, Any] = {}
@@ -110,7 +164,86 @@ class DhanMarketDataProvider(MarketDataProvider):
         self._last_call_by_group: dict[str, float] = {}
 
     def _is_configured(self) -> bool:
-        return bool(self.client_id and self.access_token)
+        return bool(self.client_id and (self.access_token or (self.pin and self.totp_secret)))
+
+    @property
+    def auto_login_configured(self) -> bool:
+        return bool(self.client_id and self.pin and self.totp_secret)
+
+    def _apply_new_token(self, new_token: str, mode: str) -> None:
+        self.access_token = new_token.strip()
+        self.last_token_refresh_at = datetime.now(timezone.utc)
+        self.last_token_refresh_mode = mode
+        self.last_error = None
+        self.consecutive_failures = 0
+        if self._on_token_refreshed is not None:
+            try:
+                self._on_token_refreshed(self.access_token)
+            except Exception as exc:
+                logger.warning("Failed to persist refreshed Dhan token: %s", exc)
+
+    def generate_access_token_totp(self) -> dict[str, Any]:
+        """Generate a fresh 24h DhanHQ JWT via Client ID + PIN + TOTP secret."""
+        with self._token_lock:
+            res = generate_dhan_access_token_with_totp(
+                client_id=self.client_id,
+                pin=self.pin,
+                totp_secret=self.totp_secret,
+                timeout_seconds=self.timeout_seconds,
+            )
+            self._apply_new_token(res["access_token"], "TOTP_AUTO_LOGIN")
+            return {
+                "renewed": True,
+                "mode": "TOTP_AUTO_LOGIN",
+                "expiry_time": res.get("expiry_time"),
+                "client_id_masked": _mask_secret(self.client_id),
+            }
+
+    def renew_access_token(self, allow_totp_fallback: bool = True) -> dict[str, Any]:
+        """Extend the active JWT via /v2/RenewToken, falling back to TOTP if configured."""
+        with self._token_lock:
+            renew_err: AppError | None = None
+            if self.access_token:
+                try:
+                    res = renew_dhan_access_token(
+                        client_id=self.client_id,
+                        access_token=self.access_token,
+                        base_url=self.base_url,
+                        timeout_seconds=self.timeout_seconds,
+                    )
+                    self._apply_new_token(res["access_token"], "RENEW_TOKEN")
+                    return {
+                        "renewed": True,
+                        "mode": "RENEW_TOKEN",
+                        "expiry_time": res.get("expiry_time"),
+                        "client_id_masked": _mask_secret(self.client_id),
+                    }
+                except AppError as exc:
+                    renew_err = exc
+                    logger.info("Dhan RenewToken failed (%s); checking TOTP fallback", exc.code)
+
+            if allow_totp_fallback and self.auto_login_configured:
+                res = generate_dhan_access_token_with_totp(
+                    client_id=self.client_id,
+                    pin=self.pin,
+                    totp_secret=self.totp_secret,
+                    timeout_seconds=self.timeout_seconds,
+                )
+                self._apply_new_token(res["access_token"], "TOTP_AUTO_LOGIN")
+                return {
+                    "renewed": True,
+                    "mode": "TOTP_AUTO_LOGIN",
+                    "expiry_time": res.get("expiry_time"),
+                    "client_id_masked": _mask_secret(self.client_id),
+                }
+
+            if renew_err is not None:
+                raise renew_err
+            raise AppError(
+                "No active Dhan token to renew and TOTP Auto-Login is not configured.",
+                status_code=400,
+                code="DHAN_RENEW_UNAVAILABLE",
+            )
 
     def _headers(self) -> dict[str, str]:
         return {
@@ -149,6 +282,7 @@ class DhanMarketDataProvider(MarketDataProvider):
         path: str,
         json_body: dict[str, Any] | None = None,
         retry_on_429: bool = True,
+        retry_on_401: bool = True,
     ) -> dict[str, Any]:
         if not self._is_configured():
             raise AppError(
@@ -157,6 +291,10 @@ class DhanMarketDataProvider(MarketDataProvider):
                 status_code=503,
                 code="DHAN_NOT_CONFIGURED",
             )
+        # If no JWT is present yet but TOTP auto-login is configured, generate one proactively
+        if not self.access_token and self.auto_login_configured:
+            self.generate_access_token_totp()
+
         url = f"{self.base_url}{path}"
         group, min_gap = self._rate_group_interval(path)
 
@@ -180,6 +318,17 @@ class DhanMarketDataProvider(MarketDataProvider):
                             )
                             self.consecutive_failures += 1
                             raise AppError(self.last_error, status_code=403, code="DHAN_DATA_PLAN_REQUIRED")
+                        # Transparently regenerate JWT via TOTP and retry once on expiry
+                        if resp.status_code == 401 and retry_on_401 and self.auto_login_configured:
+                            logger.info("Dhan JWT expired (401); attempting automatic TOTP token refresh")
+                            self.generate_access_token_totp()
+                            resp = client.request(method, url, headers=self._headers(), json=json_body)
+                            self._last_call_by_group[group] = time.monotonic()
+                            if resp.status_code == 200:
+                                self.last_success_at = datetime.now(timezone.utc)
+                                self.consecutive_failures = 0
+                                self.last_error = None
+                                return resp.json()
                         self.last_error = "Dhan access token invalid or expired (Dhan JWT tokens expire every 24h)."
                         self.consecutive_failures += 1
                         raise AppError(self.last_error, status_code=401, code="DHAN_AUTH_FAILED")
@@ -250,6 +399,9 @@ class DhanMarketDataProvider(MarketDataProvider):
             "is_mock": False,
             "configured": configured,
             "client_id_masked": _mask_secret(self.client_id) if configured else "",
+            "auto_login_configured": self.auto_login_configured,
+            "last_token_refresh_at": self.last_token_refresh_at.isoformat() if self.last_token_refresh_at else None,
+            "last_token_refresh_mode": self.last_token_refresh_mode,
             "data_plan": self.data_plan,
             "data_validity": self.data_validity,
             "status": "NOT_CONFIGURED" if not configured else ("HEALTHY" if not is_stale else "READY_AWAITING_CALL" if not self.last_success_at else "STALE"),
@@ -322,16 +474,16 @@ class DhanMarketDataProvider(MarketDataProvider):
         fallback_exp = (date.today() + timedelta(days=7)).isoformat()
         exps = nifty_expiries[:4] if nifty_expiries else [fallback_exp]
 
-        for item in DHAN_INDEX_MAP + DHAN_EQUITY_MAP:
-            inst_type = "INDEX" if item in DHAN_INDEX_MAP else "EQUITY"
+        for item in DHAN_FNO_INDICES + DHAN_FNO_STOCKS:
+            inst_type = item.get("instrument_type", "EQUITY")
             out.append({
                 "symbol": item["symbol"],
                 "name": item["name"],
-                "exchange": "NSE",
+                "exchange": item.get("exchange", "NSE"),
                 "instrument_type": inst_type,
-                "sector": item["sector"],
-                "lot_size": item["lot_size"],
-                "strike_step": item["strike_step"],
+                "sector": item.get("sector", "Index" if inst_type == "INDEX" else "F&O Stock"),
+                "lot_size": item.get("lot_size", 1),
+                "strike_step": item.get("strike_step", 10.0),
                 "expiries": exps,
                 "current_expiry": exps[0],
                 "next_expiry": exps[1] if len(exps) > 1 else exps[0],
@@ -595,11 +747,13 @@ class DhanMarketDataProvider(MarketDataProvider):
         diff_oi = total_put_chg - total_call_chg
         denom = max(1, abs(total_call_chg) + abs(total_put_chg))
         diff_pct = round((diff_oi / denom) * 100.0, 2)
-        pcr = calculate_pcr(total_call_oi, total_put_oi)
-        interp = interpret_trending_oi(total_call_chg, total_put_chg, pcr)
+        pcr = calculate_pcr(total_put_oi, total_call_oi)
+        call_writing, put_writing, sentiment, interpretation = interpret_trending_oi(total_put_chg, total_call_chg)
         now_ist = get_market_session_info()["exchange_time"]
+        raw_time = now_ist.split(" ")[-2] if " " in now_ist else now_ist
+        hh_mm = raw_time[:5] if len(raw_time) >= 5 else raw_time
         point = {
-            "time": now_ist.split(" ")[-2] if " " in now_ist else now_ist,
+            "time": hh_mm,
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "spot_price": oc["spot_price"],
             "call_oi": total_call_oi,
@@ -609,7 +763,10 @@ class DhanMarketDataProvider(MarketDataProvider):
             "diff_oi": diff_oi,
             "diff_oi_pct": diff_pct,
             "pcr": pcr,
-            **interp,
+            "call_writing": call_writing,
+            "put_writing": put_writing,
+            "sentiment": sentiment,
+            "interpretation": interpretation,
         }
         return {
             "symbol": oc["symbol"],

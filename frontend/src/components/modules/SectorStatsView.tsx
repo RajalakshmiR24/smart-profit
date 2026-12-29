@@ -673,7 +673,7 @@ export function SectorStatsView() {
   const restCards = buckets.slice(1);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">Sector Stats</h1>
         <span className="text-slate-600">|</span>
@@ -681,7 +681,7 @@ export function SectorStatsView() {
       </div>
 
       {/* Filter Bar */}
-      <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-3 shadow-sm flex flex-wrap items-end justify-between gap-3">
+      <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-3 py-2 shadow-sm flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-5">
           <div>
             <div className="mb-1.5 text-[11px] font-medium text-slate-400">Mode</div>
@@ -745,7 +745,7 @@ export function SectorStatsView() {
       ) : error ? (
         <ErrorState message={error} onRetry={() => setTick((n) => n + 1)} />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {/* Top row: Bar chart + NIFTY 50 Card */}
           <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
             <div className="rounded-lg border border-[#1e2a45] bg-[#0e1628] p-4 shadow-sm flex flex-col">

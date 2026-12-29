@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { createChart, ColorType, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
+import { createChart, ColorType, TickMarkType, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
+import { createIstChartLocalization, formatChartTickMark } from "@/lib/chartTime";
 import { Download } from "lucide-react";
 import { apiFetch, buildQuery } from "@/lib/api";
 import { useMarket } from "@/context/MarketContext";
@@ -39,15 +40,24 @@ function SingleOptionChartCard({
     const grid = isLight ? "#eef2f6" : "#151f36";
     const brd = isLight ? "#e2e8f0" : "#1e2a45";
     const charts: IChartApi[] = [];
+    const istLocalization = createIstChartLocalization(false);
+    const istTickFormatter = (time: Time, tickMarkType: TickMarkType) =>
+      formatChartTickMark(time, tickMarkType, false);
+    const istCrosshair = {
+      vertLine: { labelBackgroundColor: "#131722" },
+      horzLine: { labelBackgroundColor: "#131722" },
+    };
 
     const mainChart = createChart(mainRef.current, {
       width: mainRef.current.clientWidth || 520,
       height: 290,
       layout: { background: { type: ColorType.Solid, color: bg }, textColor: txt, fontSize: 10, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { color: grid } },
+      localization: istLocalization,
+      crosshair: istCrosshair,
       leftPriceScale: { visible: true, borderColor: brd },
       rightPriceScale: { visible: true, borderColor: brd },
-      timeScale: { borderColor: brd, timeVisible: true, visible: false },
+      timeScale: { borderColor: brd, timeVisible: true, secondsVisible: false, visible: false, tickMarkFormatter: istTickFormatter },
     });
     charts.push(mainChart);
 
@@ -90,9 +100,11 @@ function SingleOptionChartCard({
         height: 82,
         layout: { background: { type: ColorType.Solid, color: bg }, textColor: txt, fontSize: 10, attributionLogo: false },
         grid: { vertLines: { visible: false }, horzLines: { color: grid } },
+        localization: istLocalization,
+        crosshair: istCrosshair,
         leftPriceScale: { visible: true, borderColor: brd },
         rightPriceScale: { visible: false },
-        timeScale: { borderColor: brd, visible: false },
+        timeScale: { borderColor: brd, visible: false, tickMarkFormatter: istTickFormatter },
       });
       charts.push(ivChart);
       const ivLine = ivChart.addLineSeries({ priceScaleId: "left", color: "#65a30d", lineWidth: 1, priceLineVisible: false });
@@ -105,9 +117,11 @@ function SingleOptionChartCard({
         height: 98,
         layout: { background: { type: ColorType.Solid, color: bg }, textColor: txt, fontSize: 10, attributionLogo: false },
         grid: { vertLines: { visible: false }, horzLines: { color: grid } },
+        localization: istLocalization,
+        crosshair: istCrosshair,
         leftPriceScale: { visible: true, borderColor: brd },
         rightPriceScale: { visible: false },
-        timeScale: { borderColor: brd, timeVisible: true },
+        timeScale: { borderColor: brd, timeVisible: true, secondsVisible: false, tickMarkFormatter: istTickFormatter },
       });
       charts.push(volChart);
       const hist = volChart.addHistogramSeries({ priceScaleId: "left", priceFormat: { type: "volume" } });
@@ -262,14 +276,14 @@ export function OptionsChartView() {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">Options Chart</h1>
         <span className="text-slate-600">|</span>
         <span className="text-xs text-slate-400">Options Analysis</span>
       </div>
 
-      <form onSubmit={handleGo} className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-3 shadow-sm">
+      <form onSubmit={handleGo} className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-3 py-2 shadow-sm">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
           <div className="lg:col-span-2">
             <div className="mb-1.5 text-[11px] font-medium text-slate-400">Mode</div>

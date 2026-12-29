@@ -78,7 +78,7 @@ export default function HistoricalDataPage() {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold tracking-tight text-white">Historical Data — {instrument}</h1>

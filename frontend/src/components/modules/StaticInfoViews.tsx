@@ -59,7 +59,7 @@ export function PlansView() {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       <div>
         <h1 className="text-lg font-bold tracking-tight text-white">Smart Profit Plans</h1>
         <p className="text-xs text-slate-400">
@@ -114,7 +114,7 @@ export function EventDaysView() {
     { date: "2027-02-25", day: "Thursday", event: "Monthly F&O Expiry", impact: "HIGH", category: "Expiry" },
   ];
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       <div>
         <h1 className="text-lg font-bold tracking-tight text-white">Event Days</h1>
         <p className="text-xs text-slate-400">Sample upcoming expiry & macroeconomic catalysts to plan volatility exposure</p>
@@ -199,7 +199,7 @@ export function MarketHolidaysView() {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-2 text-sm">
           <h1 className="font-semibold text-white">Market Holidays</h1>
@@ -345,7 +345,7 @@ export function UpdateLogsView() {
   }, [tick]);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">Website update logs</h1>
         <span className="text-slate-600">|</span>

@@ -16,6 +16,7 @@ import {
 import { apiFetch, buildQuery } from "@/lib/api";
 import { useMarket } from "@/context/MarketContext";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
+import { FuturesNameSelect } from "@/components/market/FuturesNameSelect";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Select } from "@/components/ui/select";
 import { formatCompact, formatNumber } from "@/lib/format";
@@ -121,7 +122,7 @@ export function EodOiAnalyzerView() {
   const visible = rows.slice(startIdx, endIdx);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">EOD Oi Analyzer</h1>
         <span className="text-slate-600">|</span>
@@ -129,16 +130,11 @@ export function EodOiAnalyzerView() {
       </div>
 
       {/* Filter Bar with exact 3 checkboxes */}
-      <form onSubmit={handleGo} className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-4 py-3 shadow-sm">
+      <form onSubmit={handleGo} className="rounded-lg border border-[#1e2a45] bg-[#0e1628] px-3 py-2 shadow-sm">
         <div className="flex flex-wrap items-end gap-4">
           <div className="w-44">
             <label htmlFor="eod-symbol" className="mb-1.5 block text-[11px] font-medium text-slate-400">Name</label>
-            <Select id="eod-symbol" className="w-full" value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-              <option value="NIFTY" className="bg-[#0e1628]">NIFTY</option>
-              <option value="BANKNIFTY" className="bg-[#0e1628]">BANKNIFTY</option>
-              <option value="FINNIFTY" className="bg-[#0e1628]">FINNIFTY</option>
-              <option value="MIDCPNIFTY" className="bg-[#0e1628]">MIDCPNIFTY</option>
-            </Select>
+            <FuturesNameSelect id="eod-symbol" value={symbol} onChange={setSymbol} />
           </div>
 
           <div className="w-44">

@@ -66,7 +66,7 @@ export function ParticipantWiseOiView() {
   }, [selectedDate, refreshTick, tick, setMeta]);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2 text-sm">
         <h1 className="font-semibold text-white">Participant Wise Oi</h1>
         <span className="text-slate-600">|</span>

@@ -514,6 +514,9 @@ export interface ProviderHealth {
   is_mock: boolean;
   configured: boolean;
   client_id_masked?: string;
+  auto_login_configured?: boolean;
+  last_token_refresh_at?: string | null;
+  last_token_refresh_mode?: string | null;
   status: string;
   is_stale: boolean;
   note?: string;

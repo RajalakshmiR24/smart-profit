@@ -103,7 +103,7 @@ export default function WatchlistsPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       <div>
         <h1 className="text-lg font-bold tracking-tight text-white">Watchlists</h1>
         <p className="text-xs text-slate-400">Organize F&O symbols for one-click switching across Smart Profit modules</p>

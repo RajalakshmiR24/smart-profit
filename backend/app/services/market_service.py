@@ -356,7 +356,7 @@ class MarketAnalyticsService:
             "meta": self.provider.build_meta(),
         }
 
-    def get_oi_charts(self, symbol: str = "NIFTY", expiry: str | None = None, interval: str = "15m") -> dict[str, Any]:
+    def get_oi_charts(self, symbol: str = "NIFTY", expiry: str | None = None, interval: str = "5m") -> dict[str, Any]:
         chain = self.provider.get_option_chain(symbol.upper(), expiry)
         hist = self.provider.get_historical_series(symbol.upper(), dataset_type="oi", interval=interval)
         trending = self.provider.get_trending_oi_series(symbol.upper(), expiry, interval)["points"]
@@ -455,7 +455,7 @@ class MarketAnalyticsService:
         symbol: str = "NIFTY",
         dataset_type: str = "oi",
         selected_date: str | None = None,
-        interval: str = "15m",
+        interval: str = "5m",
     ) -> dict[str, Any]:
         records = self.provider.get_historical_series(symbol.upper(), dataset_type, selected_date, interval)
         high_val = max((r["high"] for r in records), default=0.0)
@@ -491,7 +491,7 @@ class MarketAnalyticsService:
         symbol: str = "BANKNIFTY",
         mode: str = "live",
         selected_date: str | None = None,
-        interval: str = "3m",
+        interval: str = "5m",
     ) -> dict[str, Any]:
         """Generate interval-wise multi-indicator Connecting Dots signal matrix.
 
@@ -866,8 +866,8 @@ class MarketAnalyticsService:
     def get_advance_chart(
         self,
         symbol: str = "NIFTY",
-        interval: str = "3m",
-        range_key: str = "5d",
+        interval: str = "5m",
+        range_key: str = "1d",
     ) -> dict[str, Any]:
         """Return realistic multi-session OHLCV + OI candles for Advance Chart."""
         import hashlib
